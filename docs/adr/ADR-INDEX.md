@@ -12,7 +12,7 @@ Le présent document est un index, pas une réécriture.
 traces historiques, pas la vérité des routes — `internal/api/public.go`
 fait foi. Ne pas se fier à une ADR pour une route sans vérifier le code.
 
-## ADR connues (16 fichiers dans `docs/adr/`, inventaire vérifié 2026-12-08)
+## ADR connues (17 fichiers dans `docs/adr/`, inventaire vérifié 2026-12-08)
 
 | ADR | Sujet | Statut au 2026-12-08 |
 |---|---|---|
@@ -32,6 +32,7 @@ fait foi. Ne pas se fier à une ADR pour une route sans vérifier le code.
 | [016 — embedded-local execution profile](016-embedded-local-execution-profile.md) | Profil d'exécution embedded-local | En vigueur (migration Prism #740) |
 | [017 — blueprint direct full-graph compile](017-blueprint-direct-full-graph-compile.md) | Compilation full-graph directe des blueprints | Historique |
 | [018 — CI Postgres substrat runner Zab](018-ci-postgres-substrat-runner-zab.md) | Runner CI Postgres substrat Zab | Clearance Bastion en attente — issue #318 |
+| [019 — LSDP/2.0 decision sink](019-lsdp2-decision-sink.md) | Publication des décisions de scène vers le serveur LSDP/2.0 (Orion décide) | Acceptée 2026-12-08 |
 
 **Trous de numérotation : ADR 004 et ADR 005 absentes** (la numérotation
 saute de 003 à 006 sans explication dans le repo). L'admission coordonnée
