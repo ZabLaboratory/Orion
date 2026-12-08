@@ -78,16 +78,19 @@ func (p Profile) IsAntenne() bool { return p == ProfileAntenne }
 type Config struct {
 	NativeLSDPAddress  string
 	NativeLSDPResource string
-	StreamIntentPath   string
-	SceneControlPath   string
-	SceneCachePath     string
-	OverlayAppsPath    string
-	ListenAddr         string
-	InternalAddr       string
-	PublicBaseURL      string
-	DatabaseURL        string
-	AssetRoot          string
-	SolarRoot          string
+	// LSDP2Address is the LSDP/2.0 server (Rust lsdpd) receiving Orion
+	// scene decisions. Empty = decision sink disabled.
+	LSDP2Address     string
+	StreamIntentPath string
+	SceneControlPath string
+	SceneCachePath   string
+	OverlayAppsPath  string
+	ListenAddr       string
+	InternalAddr     string
+	PublicBaseURL    string
+	DatabaseURL      string
+	AssetRoot        string
+	SolarRoot        string
 	// CompilerCacheDir roots the compiler's content-addressed disk cache for
 	// immutable upstream fetches (Canvas layout + pinned Blue blueprint
 	// graph), ORION_COMPILER_CACHE_DIR. Empty disables the cache (every push
@@ -280,8 +283,13 @@ func Load() (Config, error) {
 	var problems []string
 
 	cfg := Config{
-		NativeLSDPAddress:     strings.TrimSpace(os.Getenv("ORION_LSDP_NATIVE_ADDRESS")),
-		NativeLSDPResource:    getenv("ORION_LSDP_NATIVE_RESOURCE", "orion/state"),
+		NativeLSDPAddress:  strings.TrimSpace(os.Getenv("ORION_LSDP_NATIVE_ADDRESS")),
+		NativeLSDPResource: getenv("ORION_LSDP_NATIVE_RESOURCE", "orion/state"),
+		// LSDP2Address is the LSDP/2.0 server (Rust lsdpd) that receives
+		// Orion scene decisions as orion.scene-control.v1 mutations.
+		// Empty disables the LSDP/2.0 decision sink; the local decision
+		// path is unaffected. ORION_LSDP2_ADDRESS, host:port.
+		LSDP2Address:          strings.TrimSpace(os.Getenv("ORION_LSDP2_ADDRESS")),
 		StreamIntentPath:      strings.TrimSpace(os.Getenv("ORION_STREAM_INTENT_PATH")),
 		SceneControlPath:      strings.TrimSpace(os.Getenv("ORION_SCENE_CONTROL_PATH")),
 		SceneCachePath:        strings.TrimSpace(os.Getenv("ORION_SCENE_CACHE_PATH")),
