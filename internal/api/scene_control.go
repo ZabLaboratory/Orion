@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"github.com/ZabLaboratory/Orion/internal/attestation"
 	"github.com/ZabLaboratory/Orion/internal/lsdpreception"
+	"github.com/ZabLaboratory/Orion/internal/lsdpv2"
 	native "github.com/ZabLaboratory/Orion/third_party/lsdpnative"
 	"net/http"
 	"os"
@@ -57,6 +58,16 @@ type SceneControl struct {
 	seenRelease string
 	seenInspect string
 	inFlight    map[string]context.CancelFunc
+	// decisionSink publishes each accepted selection to the LSDP/2.0
+	// server (Orion decides, the server holds the state). Nil or
+	// disabled = no publication; the local decision is unaffected.
+	decisionSink *lsdpv2.Sink
+}
+
+// SetDecisionSink installs the LSDP/2.0 decision sink. Call once at
+// boot, before Run. A nil or disabled sink publishes nothing.
+func (c *SceneControl) SetDecisionSink(sink *lsdpv2.Sink) {
+	c.decisionSink = sink
 }
 
 func OpenSceneControl(deps SceneIntentDeps, reception *lsdpreception.Reception, path string, headers http.Header) (*SceneControl, error) {
@@ -314,6 +325,22 @@ func (c *SceneControl) selectScene(ctx context.Context, lane string, selection S
 	c.mu.Lock()
 	c.current[lane] = selectionKey(selection)
 	c.mu.Unlock()
+	// LSDP/2.0 decision publication (Orion decides → LSDP server holds
+	// the state → Solar hosts → Vision renders). Best-effort: the local
+	// decision above already stands; a failed publication is logged,
+	// never retried here, and never applied half-way by the server.
+	if c.decisionSink != nil && c.decisionSink.Enabled() {
+		if err := c.decisionSink.Emit(ctx, lsdpv2.Decision{
+			Lane:         lane,
+			SceneID:      selection.SceneID,
+			Version:      selection.Version,
+			StreamID:     selection.StreamID,
+			ActivationID: id,
+			DecidedAt:    time.Now(),
+		}); err != nil {
+			c.log("lsdpv2 decision publish failed", err)
+		}
+	}
 }
 func (c *SceneControl) log(message string, err error) {
 	if c.deps.Logger != nil {
