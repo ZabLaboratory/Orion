@@ -1,0 +1,83 @@
+# Orion — index de la documentation
+
+> **Statut — dernière vérification : 2026-12-08.**
+> **Version : 2.0.3** (fichier `VERSION` vérifié ; les derniers commits visibles
+> mentionnent v2.0.1/v2.0.2 — **dérive de version connue**, à aligner avant toute
+> release).
+> **État : actif, mais fragile en production.** Dernier commit 2026-10-19
+> (merge #469). **21 issues ouvertes**, dont **2 incidents de production ouverts
+> depuis le 2026-08-17** — lire « Incidents ouverts » dans le
+> [README](../README.md) avant tout usage en production.
+> **Ne pas déployer en production sans avoir lu #399 et #398.**
+
+Orion est le **runtime local d'exécution des shows** (Go) : il admet les
+capsules signées ZabCanvas, exécute leurs programmes Blue validés et publie
+les mutations LSML au récepteur LSDP natif. Solar rend avec Vision, Pulsar
+compose et diffuse, Prism pilote via ZabGate.
+
+```mermaid
+flowchart LR
+    Canvas["ZabCanvas<br/>capsules signées"] --> Orion["Orion (ce repo)<br/>admission + Blue + LSDP natif"]
+    Orion --> Solar["Solar → Vision<br/>rendu LSML"]
+    Orion --> Pulsar["Pulsar<br/>composition / RTMP"]
+    Prism["Prism<br/>cockpit opérateur"] -->|"scene-intent<br/>via ZabGate"| Orion
+```
+
+## Ce que c'est / ce que ce n'est pas
+
+- **C'est :** le décideur du switch en live (voir
+  [Autorité de switch](architecture/switch-authority.md)), l'admission des
+  scènes, l'exécution Blue, la publication LSDP native. Stateless depuis
+  #15 / #331.
+- **Ce n'est pas :** un moteur de rendu (Solar/Vision), un service de
+  diffusion (Pulsar), l'ancien Orion « stream + WHIP / MediaMTX » (mort en
+  juin 2026), un service déployable tel quel en production aujourd'hui
+  (#399, #398 ouverts).
+
+## Architecture
+
+| Document | Contenu |
+|---|---|
+| [architecture/overview.md](architecture/overview.md) | Frontières, admission et identités, exécution Blue, publication native, sélection déclarative, défaut #398, dépendances vendues. |
+| [architecture/switch-authority.md](architecture/switch-authority.md) | **Décision canonique inter-repos : Orion décide, Pulsar exécute, Prism transmet.** |
+| [development/source-render-boundary.md](development/source-render-boundary.md) | Frontière source / rendu (contrats de source et d'admission). |
+| [development/scene-control.md](development/scene-control.md) | Sélection déclarative des scènes (`orion.scene-control.v1`). |
+| [development/scene-feature-map.md](development/scene-feature-map.md) | Carte des fonctionnalités. |
+| [development/extending-orion.md](development/extending-orion.md) | Ajouter une capacité. |
+| [development/maturity.md](development/maturity.md) | Maturité locale et preuves (campagne 2026-10-05, verdict `PASS_LOCAL_READY_FOR_PRISM_INTEGRATION`). |
+
+## Contrats
+
+| Document | Contenu |
+|---|---|
+| [contracts/README.md](contracts/README.md) | Index : `orion.scene-control.v1`, `orion.lane-commit.v1`, admission `scene-intent`, contrats voisins. |
+| [contracts/phase3-wire-contract.md](contracts/phase3-wire-contract.md) | Contrat wire phase 3. |
+| [contracts/embedded-local-contracts.md](contracts/embedded-local-contracts.md) | Contrats embedded-local. |
+
+## Runbooks
+
+| Document | Contenu |
+|---|---|
+| [runbooks/README.md](runbooks/README.md) | **Incidents #399 et #398** (symptômes, causes, mesures avant fermeture, interdits), reprise native, diagnostic de base. |
+| [runbooks/native-recovery.md](runbooks/native-recovery.md) | Reprise native. |
+| [runbooks/orion-workload-identity.md](runbooks/orion-workload-identity.md) | Identité workload mTLS (contexte #399). |
+| [runbooks/](runbooks/) | Autres runbooks (canary, CI, déploiements Solar, rollback). |
+
+## Décisions (ADR)
+
+- [adr/ADR-INDEX.md](adr/ADR-INDEX.md) — index des **16 ADR** (`docs/adr/`,
+  001–003, 006–018 ; **ADR 004 et 005 absentes**). Les ADR sont des traces
+  historiques : `internal/api/public.go` fait foi pour les routes, pas les ADR.
+
+## Travail restant
+
+- [WORK-ITEMS.md](WORK-ITEMS.md) — problèmes, gravités, preuves, actions
+  vers 20/20 (P0 : #399, #398).
+
+## Règles de lecture
+
+- Les ADR et runbooks anciens sont des **traces historiques, pas la vérité
+  des routes** — `internal/api/public.go` fait foi.
+- `artifact_set_digest`, `scene_digest` et `scene_version` peuvent différer :
+  ne jamais les substituer.
+- Un port ouvert ne prouve pas la readiness (`GET /api/v1/ready`).
