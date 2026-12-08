@@ -1,6 +1,6 @@
 # Orion — Work items (vers 20/20)
 
-> Préparé localement le 2026-12-08 (docs-rework, non mergé). Base : lecture
+> Préparé le 2026-12-08 (docs-rework), mergé le même jour. Base : lecture
 > du repo le 2026-12-08 (README, CLAUDE.md, `docs/development/scene-control.md`,
 > issues #399/#398 lues intégralement, 21 issues ouvertes, dernier commit
 > 2026-10-19 #469, Blue v4.4.0 épinglée #468).
@@ -20,7 +20,7 @@
 | ORI-P1-2 | Stabilité | `lumencast-go` vendu (`replace` → `./third_party/lumencast-go`) : drift silencieux, pas de resync tracée. | `go.mod` (README). Même pattern côté Prism (`resources/lumencast/compiler`). | Une seule source de vérité par dépendance vendue : version épinglée, procédure de resync documentée, test d'attrape-drift (hash/version du vendu vs amont). |
 | ORI-P1-3 | Sécurité | #396 — gate `boundLeafSet` inactif. | README Orion (issues notables). | Activer le gate ou fermer l'issue par ADR motivée ; un gate de sécurité inactif ne reste pas ouvert sans décision. |
 | ORI-P1-4 | Stabilité | #340/#339 — retrait DB/runtime/credentials legacy et cutover borné, non fermés ; #318 clearance Bastion (ADR 018) en attente. | README Orion. | Fermer le cutover legacy (borné, avec preuve) ; obtenir ou refuser explicitement la clearance Bastion #318. |
-| ORI-P1-5 | Sécurité | Double autorité de switch non tranchée (`orion.scene-control.v1` vs `pulsar.scene-switch.v1`). | Rapport §9.2 ; deux contrats sans document tranchant. | Adopter `../SWITCH-AUTHORITY.md` (Orion décide, Pulsar exécute) ; ADR inter-repos. |
+| ORI-P1-5 | Sécurité | Double autorité de switch — **tranchée en doc le 2026-12-08** : Orion décide, Pulsar exécute, Prism transmet (`docs/architecture/switch-authority.md`, canonique). | Décision documentée le 2026-12-08. | Porter en ADR inter-repos ; test fail-closed interdisant le Take direct Prism → Pulsar. |
 | ORI-P1-6 | Performance | #457 — double décodage des enveloppes d'événements Blue en ingress (baseline mesurée : 69 170 ns/op, 32 615 B/op, 440 allocs/op ; candidat : 58 189 ns/op, 29 061 B/op, 382 allocs/op). | Issue #457 (2026-09-28). | Appliquer le correctif avec benchmark reproductible avant/après sur le même hôte, un seul delta LSDP par événement accepté. |
 
 ## P2 — consolidation
