@@ -315,3 +315,52 @@ func TestEmitRejectsInvalidDecision(t *testing.T) {
 		t.Fatalf("expected incomplete decision, got %v", err)
 	}
 }
+
+// The real server rejects an `add` whose parent path does not exist
+// (PATH_MISSING): the first decision against an empty orion/state must
+// create the ancestors. Each level below is covered.
+func TestEmitCreatesMissingAncestors(t *testing.T) {
+	hash := "tree-sha256:" + strings.Repeat("c", 64)
+	cases := []struct {
+		name     string
+		stateDoc map[string]any
+		wantPath string
+		// keys to walk inside the added value to reach the selection
+		walk []string
+	}{
+		{"empty state", map[string]any{}, "/scene_control", []string{"defaults", "desired", "program"}},
+		{"no defaults", map[string]any{"scene_control": map[string]any{}}, "/scene_control/defaults", []string{"desired", "program"}},
+		{"no desired", map[string]any{"scene_control": map[string]any{"defaults": map[string]any{}}}, "/scene_control/defaults/desired", []string{"program"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := newFakeServer(t, hash, tc.stateDoc)
+			sink := New(srv.addr(), "")
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := sink.Emit(ctx, testDecision()); err != nil {
+				t.Fatalf("Emit: %v", err)
+			}
+			srv.mu.Lock()
+			defer srv.mu.Unlock()
+			ops, _ := srv.applies[0]["operations"].([]any)
+			op, _ := ops[0].(map[string]any)
+			if op["op"] != "add" || op["path"] != tc.wantPath {
+				t.Fatalf("expected add %s, got %v", tc.wantPath, op)
+			}
+			// The selection must be nested inside the added subtree.
+			value, _ := op["value"].(map[string]any)
+			cursor := value
+			for _, key := range tc.walk {
+				next, _ := cursor[key].(map[string]any)
+				if next == nil {
+					t.Fatalf("missing %q in added value: %v", key, value)
+				}
+				cursor = next
+			}
+			if cursor["scene_id"] != "scene-a" {
+				t.Fatalf("bad nested selection: %v", cursor)
+			}
+		})
+	}
+}
