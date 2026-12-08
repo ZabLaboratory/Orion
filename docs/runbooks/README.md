@@ -1,6 +1,5 @@
 # Orion — runbooks
 
-> Préparés localement le 2026-12-08 (docs-rework, non mergés). Faits vérifiés
 > le 2026-12-08. Version documentée : 2.0.3.
 
 ## Incident #399 — redémarrage toutes les ~6 min en production
