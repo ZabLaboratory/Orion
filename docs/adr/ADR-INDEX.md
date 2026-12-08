@@ -1,0 +1,52 @@
+# Orion — index ADR
+
+
+## Principe
+
+Les ADR sont des **traces historiques** : elles conservent leurs décisions
+et leurs dates. On ne les réécrit pas pour faire paraître les anciens jalons
+actuels. Quand une décision change, on ajoute une ADR ou un amendement daté.
+Le présent document est un index, pas une réécriture.
+
+**Avertissement lu dans le repo :** les ADR et runbooks anciens sont des
+traces historiques, pas la vérité des routes — `internal/api/public.go`
+fait foi. Ne pas se fier à une ADR pour une route sans vérifier le code.
+
+## ADR connues (16 fichiers dans `docs/adr/`, inventaire vérifié 2026-12-08)
+
+| ADR | Sujet | Statut au 2026-12-08 |
+|---|---|---|
+| [001 — multi-blueprint push envelope](001-multi-blueprint-push-envelope.md) | Enveloppe de push multi-blueprint | Historique |
+| [002 — scene lifecycle canvas-orion](002-scene-lifecycle-canvas-orion.md) | Cycle de vie des scènes Canvas ↔ Orion | Historique |
+| [003 — full Blue execution engine and scene validation gate](003-full-blue-execution-engine-and-scene-validation-gate.md) | Moteur d'exécution Blue complet + gate de validation | Historique |
+| [006 — exec activation R9 lift](006-exec-activation-r9-lift.md) | Levée d'activation d'exécution R9 | Historique |
+| [007 — DB atomics, dataflow, descriptor builders](007-db-atomics-dataflow-descriptor-builders.md) | Atomiques DB, dataflow, builders de descripteurs — wire LSDP/1.1 via lumencast-go | Ouvert — issue #24 |
+| [008 — active scene only execution](008-active-scene-only-execution.md) | Exécution de la scène active uniquement | Historique |
+| [009 — stream-level Blue rules](009-stream-level-blue-rules.md) | Règles Blue au niveau stream | Historique |
+| [010 — HTTP request executor hardening](010-http-request-executor-hardening.md) | Durcissement de l'exécuteur de requêtes HTTP | Historique |
+| [011 — animation play keyframe lowering](011-animation-play-keyframe-lowering.md) | Abaissement keyframe d'animation play | Historique |
+| [012 — source read reclassified compute](012-source-read-compute.md) | Lecture source reclassée en compute | Historique |
+| [013 — platform event exec entrypoint](013-platform-event-exec-entrypoint.md) | Point d'entrée d'exécution des événements plateforme | Historique |
+| [014 — blueprint reference compile expansion](014-blueprint-reference-compile-expansion.md) | Expansion de compilation des références blueprint | Historique |
+| [015 — service-scoped simulate endpoint](015-service-scoped-simulate-endpoint.md) | Endpoint de simulation scopé service | Historique |
+| [016 — embedded-local execution profile](016-embedded-local-execution-profile.md) | Profil d'exécution embedded-local | En vigueur (migration Prism #740) |
+| [017 — blueprint direct full-graph compile](017-blueprint-direct-full-graph-compile.md) | Compilation full-graph directe des blueprints | Historique |
+| [018 — CI Postgres substrat runner Zab](018-ci-postgres-substrat-runner-zab.md) | Runner CI Postgres substrat Zab | Clearance Bastion en attente — issue #318 |
+
+**Trous de numérotation : ADR 004 et ADR 005 absentes** (la numérotation
+saute de 003 à 006 sans explication dans le repo). L'admission coordonnée
+Blue/contrats/Solar et le transfert d'autorité Prism sont reconnus hors
+périmètre (voir README « Limites honnêtes »).
+
+## Décisions proposées (nouvelles ADR à rédiger, voir WORK-ITEMS.md)
+
+1. **Autorité de switch en live** — Orion décide, Pulsar exécute
+   (voir `../architecture/switch-authority.md`). ADR inter-repos, portée par Orion.
+2. **Correction #398** — signature `MirrorFor` avec flux en paramètre ;
+   comportement Solar sur `target` inattendu.
+3. **Correction #399** — durée de vie du certificat workload vs rotation
+   sans redémarrage (clearance Bastion obligatoire).
+4. **Dépendances vendues** — `third_party/lumencast-go` : procédure de
+   resync, version épinglée, test d'attrape-drift.
+5. **Transfert d'autorité Prism** — aujourd'hui hors périmètre ; cadrer ou
+   fermer explicitement.
