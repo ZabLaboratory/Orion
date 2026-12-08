@@ -132,23 +132,16 @@ func (s *Sink) Emit(ctx context.Context, d Decision) error {
 			s.drop()
 			return fmt.Errorf("lsdpv2 get: %w", err)
 		}
-		op := "replace"
-		if !laneDesired(st.State, d.Lane) {
-			op = "add"
-		}
+		op, path, value := desiredOp(st.State, d)
 		mutation := map[string]any{
 			"format":     "lsdp.apply/1",
 			"id":         d.ActivationID,
 			"target":     Target,
 			"beforeHash": st.StateHash,
 			"operations": []map[string]any{{
-				"op":   op,
-				"path": "/scene_control/defaults/desired/" + d.Lane,
-				"value": map[string]any{
-					"scene_id":      d.SceneID,
-					"scene_version": d.Version,
-					"stream_id":     d.StreamID,
-				},
+				"op":    op,
+				"path":  path,
+				"value": value,
 			}},
 			"require": "applied",
 		}
@@ -166,21 +159,39 @@ func (s *Sink) Emit(ctx context.Context, d Decision) error {
 	return errors.New("lsdpv2 apply: retry exhausted")
 }
 
-// laneDesired reports whether the desired selection for lane already
-// exists in the state document (replace) or not (add).
-func laneDesired(state map[string]any, lane string) bool {
+// desiredOp returns the single operation recording the decision,
+// creating any missing ancestors (scene_control/defaults/desired) with
+// the selection nested inside. The real server rejects an `add` whose
+// parent path does not exist (PATH_MISSING), so the first decision
+// against an empty orion/state must add at the highest missing level
+// (found live against lsdpd, 2026-12-08: first Emit on `{}` failed).
+func desiredOp(state map[string]any, d Decision) (op, path string, value any) {
+	sel := map[string]any{
+		"scene_id":      d.SceneID,
+		"scene_version": d.Version,
+		"stream_id":     d.StreamID,
+	}
+	lanePath := "/scene_control/defaults/desired/" + d.Lane
 	root, _ := state["scene_control"].(map[string]any)
 	if root == nil {
-		return false
+		return "add", "/scene_control", map[string]any{
+			"defaults": map[string]any{
+				"desired": map[string]any{d.Lane: sel},
+			},
+		}
 	}
 	defaults, _ := root["defaults"].(map[string]any)
 	if defaults == nil {
-		return false
+		return "add", "/scene_control/defaults", map[string]any{
+			"desired": map[string]any{d.Lane: sel},
+		}
 	}
 	desired, _ := defaults["desired"].(map[string]any)
 	if desired == nil {
-		return false
+		return "add", "/scene_control/defaults/desired", map[string]any{d.Lane: sel}
 	}
-	_, exists := desired[lane]
-	return exists
+	if _, exists := desired[d.Lane]; exists {
+		return "replace", lanePath, sel
+	}
+	return "add", lanePath, sel
 }
