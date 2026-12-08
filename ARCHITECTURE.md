@@ -5,7 +5,7 @@
 > aligner sur le fichier `VERSION` avant toute release. Dernier commit
 > 2026-10-19 (#469). 21 issues ouvertes, dont 2 incidents de production
 > (#399, #398, ouverts depuis le 2026-08-17).
-> Préparé localement le 2026-12-08 (docs-rework, non mergé).
+> Mergé le 2026-12-08 (docs-rework) ; vérifié par relecture le 2026-12-08.
 
 Orion est un runtime Go local lancé par l'hôte applicatif. Il admet les
 capsules ZabCanvas signées, prépare les programmes Blue validés et publie
@@ -86,7 +86,7 @@ l'erreur **inexprimable** (flux en paramètre, type distinct par flux).
 En défense en profondeur, Solar doit décider et documenter son comportement
 face à une projection portant un `target` inattendu (filtrer ou refuser) —
 aujourd'hui il accepte tout. Voir `WORK-ITEMS.md` ORI-P0-2 et
-`../SWITCH-AUTHORITY.md`.
+[`docs/architecture/switch-authority.md`](docs/architecture/switch-authority.md) (décision canonique).
 
 ## 7. Dépendances vendues — drift silencieux
 
