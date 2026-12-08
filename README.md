@@ -9,8 +9,8 @@
 > ouverts depuis le 2026-08-17** — lire « Incidents ouverts » avant tout
 > usage en production.
 >
-> Ce fichier est une réécriture préparée localement le 2026-12-08
-> (docs-rework, non mergée). Elle prolonge le README corrigé le matin même :
+> Ce fichier est la réécriture mergée le 2026-12-08 (docs-rework). Elle prolonge
+> le README corrigé le matin même :
 > décision d'autorité de switch, tableau des incidents, drift de version.
 
 ## Ce que c'est
@@ -59,7 +59,7 @@ Dépôts liés : Prism, Solar, Blue, Pulsar, ZabCanvas,
 L'opérateur (via Prism) envoie `scene-intent` à Orion (`take-on-air` /
 `prepare-preview`) ; Orion admet, exécute Blue, publie le desired
 Program/Preview ; Solar prépare ; **Pulsar exécute** le Take à la frontière
-de frame et en est le seul auteur. Voir `../SWITCH-AUTHORITY.md`.
+de frame et en est le seul auteur. Voir `docs/architecture/switch-authority.md`.
 
 ## Incidents ouverts — à lire avant tout usage en production
 
@@ -154,10 +154,10 @@ diagnostic 4017. Campagne locale du 2026-10-05 : 1812 tests Go
 
 ## Docs
 
-- [ARCHITECTURE.md](ARCHITECTURE.md) — frontières, admission, Blue, LSDP natif.
+- [docs/architecture/overview.md](docs/architecture/overview.md) — frontières, admission, Blue, LSDP natif.
 - [docs/contracts/README.md](docs/contracts/README.md) — contrats versionnés.
 - [docs/runbooks/](docs/runbooks/) — runbooks, dont les deux incidents.
-- [docs/ADR-INDEX.md](docs/ADR-INDEX.md) — index ADR (17 ADR).
-- [WORK-ITEMS.md](WORK-ITEMS.md) — problèmes, gravités, actions vers 20/20.
+- [docs/adr/ADR-INDEX.md](docs/adr/ADR-INDEX.md) — index ADR (16 ADR).
+- [docs/WORK-ITEMS.md](docs/WORK-ITEMS.md) — problèmes, gravités, actions vers 20/20.
 - Repo : `docs/development/maturity.md`, `docs/development/source-render-boundary.md`,
   `docs/development/scene-control.md`, `docs/runbooks/native-recovery.md`.
