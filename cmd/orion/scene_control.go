@@ -8,6 +8,7 @@ import (
 	"github.com/ZabLaboratory/Orion/internal/auth"
 	"github.com/ZabLaboratory/Orion/internal/config"
 	"github.com/ZabLaboratory/Orion/internal/lsdpreception"
+	"github.com/ZabLaboratory/Orion/internal/lsdpv2"
 	"net/http"
 	"path/filepath"
 )
@@ -50,5 +51,13 @@ func wireSceneControl(cfg config.Config, deps *api.SceneIntentDeps, reception *l
 	}
 	header := http.Header{}
 	header.Set(auth.HandshakeHeader, cfg.LocalAuthSecret)
-	return api.OpenSceneControl(*deps, reception, path, header)
+	control, err := api.OpenSceneControl(*deps, reception, path, header)
+	if err != nil {
+		return nil, err
+	}
+	// LSDP/2.0 decision sink (Orion decides → LSDP server). Disabled
+	// when ORION_LSDP2_ADDRESS is empty; the local decision path is
+	// unaffected either way.
+	control.SetDecisionSink(lsdpv2.New(cfg.LSDP2Address, ""))
+	return control, nil
 }
