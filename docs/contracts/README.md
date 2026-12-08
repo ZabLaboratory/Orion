@@ -1,6 +1,5 @@
 # Orion — contrats
 
-> Préparé localement le 2026-12-08 (docs-rework, non mergé). Dernière
 > vérification : 2026-12-08. Version documentée : 2.0.3.
 
 ## `orion.scene-control.v1` — sélection déclarative des scènes
@@ -42,7 +41,7 @@ par voie, barrière native. Référence : `internal/api/scene_intent.go`.
 
 | Contrat | Propriétaire | Relation avec Orion |
 |---|---|---|
-| `pulsar.scene-switch.v1` | Pulsar | Exécution du Take à la frontière de frame. Orion décide, Pulsar exécute. Voir `../SWITCH-AUTHORITY.md`. |
+| `pulsar.scene-switch.v1` | Pulsar | Exécution du Take à la frontière de frame. Orion décide, Pulsar exécute. Voir `../architecture/switch-authority.md`. |
 | `blue.program.v1`, `blue-runtime-api-v1` | Blue | Programmes exécutés par Orion (instances Program/Preview distinctes). |
 | LSDP/1 + LSML 1.1/1.2 | Lumencast | LSML publié au récepteur LSDP natif ; wire LSDP/1.1 via lumencast-go (issue #24, ADR 007 — ouvert). |
 | LSDP-TCP/2.0-draft2 | lumencast-lsdp-native | **Autre wire, incompatible** : pas de plan de convergence documenté. Ne pas confondre avec LSDP/1. |
