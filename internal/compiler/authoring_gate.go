@@ -198,12 +198,19 @@ func gateLSMLBundle(b *lsml.Bundle, budget AuthoringBudget) Diagnostics {
 
 // gateNode is a partial view of an LSML node: only the fields the gate
 // inspects. Unknown props are ignored (additive 1.2 forward-compat).
+type gateBind struct {
+	Src   *string `json:"src"`
+	Value *string `json:"value"`
+}
+
 type gateNode struct {
 	Kind        string     `json:"kind"`
 	ID          string     `json:"id"`
 	BlendMode   *string    `json:"blendMode"`
 	ObjectFit   *string    `json:"objectFit"`
 	Src         *string    `json:"src"`
+	Value       *string    `json:"value"`
+	Bind        *gateBind  `json:"bind"`
 	Mask        *gateMask  `json:"mask"`
 	Fills       []gateFill `json:"fills"`
 	Backgrounds []gateFill `json:"backgrounds"`
@@ -267,6 +274,20 @@ func (w *gateWalk) walk(n *gateNode, path string) {
 	if n.ObjectFit != nil && !objectFits.Has(*n.ObjectFit) {
 		w.diags.AddErrorAt(GateEnumNotAllowed, path+"/objectFit",
 			"objectFit %q is not a recognised value (T4)", *n.ObjectFit)
+	}
+
+	// D-6 (gel LSDP/2.0): static `src` OU `bind.src`, never both — idem
+	// `value` OU `bind.value` on text nodes. Merge awaits Mathias's D-6
+	// confirmation.
+	if n.Bind != nil {
+		if n.Src != nil && n.Bind.Src != nil {
+			w.diags.AddErrorAt(GateMalformedNode, path,
+				"D-6: node carries both src and bind.src (mutually exclusive)")
+		}
+		if n.Value != nil && n.Bind.Value != nil {
+			w.diags.AddErrorAt(GateMalformedNode, path,
+				"D-6: node carries both value and bind.value (mutually exclusive)")
+		}
 	}
 
 	// image node `src` (T1/T2).

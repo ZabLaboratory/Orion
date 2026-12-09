@@ -3,6 +3,7 @@ package lsdp
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"sync"
 
 	lproto "github.com/Lumencast/lumencast-go/protocol"
@@ -253,10 +254,22 @@ func mapProjectionMetadata(v *protocol.Delta) *lproto.ProjectionMetadata {
 // The bespoke /show/stream wire (ADR 002) does not go through this tap
 // and is untouched.
 func (m *sceneMirror) wireLegal(path string, val json.RawMessage) bool {
+	// D-7 (gel LSDP/2.0): `__lit.*` is reserved — seeded only via
+	// `bundle.defaults` (the bound-leaf set). An adapter must not write
+	// a `__lit.*` leaf the seeder never emitted, even when the bound-leaf
+	// gate is inactive (fail-open): such a path is dropped here.
+	if isLitPath(path) && !m.bound.renderable(path) {
+		return false
+	}
 	if m.bound.active() && !m.bound.renderable(path) {
 		return false
 	}
 	return isLSDPScalar(val)
+}
+
+// isLitPath reports whether a state path names a reserved `__lit.*` leaf.
+func isLitPath(path string) bool {
+	return path == "__lit" || strings.HasPrefix(path, "__lit.")
 }
 
 // isLSDPScalar reports whether a raw-JSON leaf value is legal on the

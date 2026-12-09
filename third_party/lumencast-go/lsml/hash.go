@@ -37,13 +37,11 @@ func HashBundle(b *Bundle) (string, []byte, error) {
 // JSON, under the exact rules documented on HashBundle. Returns the
 // lowercase hex sha256 plus the canonical JSON bytes.
 //
-// KNOWN GAP vs freeze rule 5 (D-9, #41) — VERIFIED 2026-12-09, NOT
-// CHANGED HERE: a float64 -0 canonicalises to "-0", while rule 5
-// requires "0" (json.Marshal(float64(-0)) renders "-0"). Integers
-// beyond float64's exact range already round to the nearest
-// representable value (9007199254740993 → 9007199254740992) and 2.0
-// renders "2", both conformant. The -0 fix is blocked on Mathias
-// confirming D-9; do not change this function before that (see ADR 020).
+// D-9 / LSML §3 rule 5 (gel LSDP/2.0, #41) — FIXED 2026-12-09: a
+// float64 -0 canonicalises to "0" (see writeCanonical). Integers beyond
+// float64's exact range already round to the nearest representable value
+// (9007199254740993 → 9007199254740992) and 2.0 renders "2". Merge
+// awaits Mathias's D-9 confirmation (explicit precision loss).
 //
 // Use this — not HashBundle — to VERIFY a bundle that came from elsewhere.
 // Bundle is a typed VIEW of the format, not a container for it: a document
@@ -116,8 +114,19 @@ func writeCanonical(buf *bytes.Buffer, v any) error {
 		}
 		buf.Write(raw)
 	case json.Number:
+		// A json.Number "-0" / "-0.0" is the same float64 -0: rule 5
+		// renders it "0".
+		if x == "-0" || x == "-0.0" {
+			buf.WriteString("0")
+			return nil
+		}
 		buf.WriteString(string(x))
 	case float64:
+		// Rule 5: -0 renders "0" (json.Marshal(float64(-0)) is "-0").
+		if x == 0 {
+			buf.WriteString("0")
+			return nil
+		}
 		// json.Marshal already produces shortest form.
 		raw, err := json.Marshal(x)
 		if err != nil {

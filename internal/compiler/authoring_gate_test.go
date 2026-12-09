@@ -378,3 +378,35 @@ func itoa(i int) string {
 	}
 	return string(b[pos:])
 }
+
+// --- D-6 (gel LSDP/2.0): static src/value OU bind.src/bind.value. ---
+
+func TestGate_StaticSrcAndBindSrc_Rejected(t *testing.T) {
+	layout := `{"kind":"image","id":"hero","src":"https://cdn.example.com/hero.png","bind":{"src":"__lit.image.hero"}}`
+	d := GateLSMLBundle(bundleFrom(t, layout, "cdn.example.com"))
+	if !hasCode(d, GateMalformedNode) {
+		t.Fatalf("D-6: src + bind.src must be rejected, got %+v", d.Items)
+	}
+}
+
+func TestGate_StaticValueAndBindValue_Rejected(t *testing.T) {
+	layout := `{"kind":"text","id":"title","value":"static","bind":{"value":"__lit.text.title"}}`
+	d := GateLSMLBundle(bundleFrom(t, layout))
+	if !hasCode(d, GateMalformedNode) {
+		t.Fatalf("D-6: value + bind.value must be rejected, got %+v", d.Items)
+	}
+}
+
+func TestGate_OneSideAlone_Passes(t *testing.T) {
+	for _, layout := range []string{
+		`{"kind":"image","src":"https://cdn.example.com/hero.png"}`,
+		`{"kind":"image","bind":{"src":"__lit.image.hero"}}`,
+		`{"kind":"text","value":"static"}`,
+		`{"kind":"text","bind":{"value":"__lit.text.title"}}`,
+	} {
+		d := GateLSMLBundle(bundleFrom(t, layout, "cdn.example.com"))
+		if d.HasErrors() {
+			t.Fatalf("D-6: one side alone must pass (%s): %+v", layout, d.Items)
+		}
+	}
+}
