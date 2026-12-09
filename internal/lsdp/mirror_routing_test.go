@@ -1,4 +1,4 @@
-package main
+package lsdp
 
 import (
 	"testing"
@@ -7,7 +7,7 @@ import (
 	"github.com/ZabLaboratory/Orion/internal/runtime"
 )
 
-// recordingLsdpRegistry is a bare lsdpMirrorRegistry stand-in that
+// recordingLsdpRegistry is a bare SceneMirrorRegistry stand-in that
 // records every MirrorForLSML call it receives — no real LSDP websocket
 // kit needed to prove routing.
 type recordingLsdpRegistry struct {
@@ -44,22 +44,22 @@ func (r *recordingLsdpRegistry) EmitRoster(entries []runtime.RosterEntry) {
 // plus l'antenne mais qui ne prouve pas que le take l'atteint toujours
 // ne vaut rien").
 //
-// The lsdpWires{preview: ..., antenne: ...} literal below is the EXACT
+// The IntentWires{Preview: ..., Antenne: ...} literal below is the EXACT
 // same construction pattern main.go's real call site writes (F1, Vigil
 // review on d448def) — named fields, not two positional same-typed
 // arguments. Before this fix, a test built its own
-// sceneIntentMirrorFor(a, b) call and could never observe a silent
+// SceneIntentMirrorFor(a, b) call and could never observe a silent
 // argument-order swap at the ACTUAL call site in main.go, since the test
 // always wrote its own arguments "in the right order" by construction.
 // With named fields there is no order left to swap: main.go and this
-// test both write `lsdpWires{preview:, antenne:}`, so a routing bug can
+// test both write `IntentWires{Preview:, Antenne:}`, so a routing bug can
 // only come from writing the wrong FIELD NAME — a visible, deliberate
 // edit that stands out in review, not an invisible transposition a
 // diff-blind refactor could introduce.
 func TestSceneIntentMirrorFor_RoutesBySlot(t *testing.T) {
 	preview := &recordingLsdpRegistry{}
 	antenne := &recordingLsdpRegistry{}
-	mirrorFor := sceneIntentMirrorFor(lsdpWires{preview: preview, antenne: antenne})
+	mirrorFor := SceneIntentMirrorFor(IntentWires{Preview: preview, Antenne: antenne})
 
 	mirrorFor("scene-1", "sha256:test-1", bluehost.SlotPreview, nil)
 	if preview.calls != 1 {
@@ -71,7 +71,7 @@ func TestSceneIntentMirrorFor_RoutesBySlot(t *testing.T) {
 	if len(preview.active) != 0 || len(antenne.active) != 0 {
 		t.Fatalf("registration must not activate either wire before the keyframe is seeded")
 	}
-	sceneIntentActivate(lsdpWires{preview: preview, antenne: antenne})("scene-1", "sha256:test-1", bluehost.SlotPreview)
+	SceneIntentActivate(IntentWires{Preview: preview, Antenne: antenne})("scene-1", "sha256:test-1", bluehost.SlotPreview)
 	if len(preview.active) != 1 || preview.active[0] != "scene-1" {
 		t.Fatalf("prepare-preview activation must target the preview wire, got %#v", preview.active)
 	}
@@ -83,7 +83,7 @@ func TestSceneIntentMirrorFor_RoutesBySlot(t *testing.T) {
 	if preview.calls != 1 {
 		t.Fatalf("take must NOT touch the preview wire — preview calls changed to %d", preview.calls)
 	}
-	sceneIntentActivate(lsdpWires{preview: preview, antenne: antenne})("scene-1", "sha256:test-1", bluehost.SlotOnAir)
+	SceneIntentActivate(IntentWires{Preview: preview, Antenne: antenne})("scene-1", "sha256:test-1", bluehost.SlotOnAir)
 	if len(antenne.active) != 1 || antenne.active[0] != "scene-1" {
 		t.Fatalf("take activation must target the antenne wire, got %#v", antenne.active)
 	}
@@ -92,7 +92,7 @@ func TestSceneIntentMirrorFor_RoutesBySlot(t *testing.T) {
 func TestSceneIntentEmitRoster_RoutesBySlot(t *testing.T) {
 	preview := &recordingLsdpRegistry{}
 	antenne := &recordingLsdpRegistry{}
-	emit := sceneIntentEmitRoster(lsdpWires{preview: preview, antenne: antenne})
+	emit := SceneIntentEmitRoster(IntentWires{Preview: preview, Antenne: antenne})
 
 	entries := []runtime.RosterEntry{{SceneID: "scene-preview", SceneVersion: "sha256:preview"}}
 	emit(bluehost.SlotPreview, entries)
@@ -124,7 +124,7 @@ func TestSceneIntentEmitRoster_RoutesBySlot(t *testing.T) {
 func TestSceneIntentMirrorFor_UnknownSlotFailsClosed(t *testing.T) {
 	preview := &recordingLsdpRegistry{}
 	antenne := &recordingLsdpRegistry{}
-	mirrorFor := sceneIntentMirrorFor(lsdpWires{preview: preview, antenne: antenne})
+	mirrorFor := SceneIntentMirrorFor(IntentWires{Preview: preview, Antenne: antenne})
 
 	got := mirrorFor("scene-1", "sha256:test-1", bluehost.Slot("unknown"), nil)
 

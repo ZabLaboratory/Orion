@@ -58,6 +58,60 @@ func TestLoad_LSDPModeRejectsUnknown(t *testing.T) {
 	}
 }
 
+// The LSDP/2.0 decision sink address (ADR 019/020) must be loadable from
+// the environment and must default to empty (sink disabled) so a deploy
+// without it is a no-op for the local decision path.
+func TestLoad_LSDP2Address(t *testing.T) {
+	withRequiredEnv(t)
+	t.Setenv("ORION_LSDP2_ADDRESS", "")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.LSDP2Address != "" {
+		t.Fatalf("default LSDP2 address = %q, want empty (sink disabled)", cfg.LSDP2Address)
+	}
+
+	t.Setenv("ORION_LSDP2_ADDRESS", "127.0.0.1:9559")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.LSDP2Address != "127.0.0.1:9559" {
+		t.Fatalf("LSDP2 address = %q, want %q", cfg.LSDP2Address, "127.0.0.1:9559")
+	}
+}
+
+// The LSDP/2.0 decision sink address (ADR 019, ADR 020) must be read
+// from the environment and empty by default: an unset address disables
+// the sink without touching the local decision path.
+func TestLoad_LSDP2AddressReadsEnv(t *testing.T) {
+	withRequiredEnv(t)
+	t.Setenv("ORION_LSDP2_ADDRESS", "127.0.0.1:4521")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.LSDP2Address != "127.0.0.1:4521" {
+		t.Fatalf("LSDP2 address = %q, want %q", cfg.LSDP2Address, "127.0.0.1:4521")
+	}
+}
+
+func TestLoad_LSDP2AddressEmptyDisablesSink(t *testing.T) {
+	withRequiredEnv(t)
+	t.Setenv("ORION_LSDP2_ADDRESS", "")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.LSDP2Address != "" {
+		t.Fatalf("LSDP2 address = %q, want empty (sink disabled)", cfg.LSDP2Address)
+	}
+}
+
 // withRequiredEnv sets the minimum required env so Load() succeeds, then
 // the test overrides ORION_LSDP_MODE.
 func withRequiredEnv(t *testing.T) {

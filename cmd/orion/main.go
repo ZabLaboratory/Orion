@@ -366,14 +366,14 @@ func run() error {
 			// the LSDP kit tells Solar its scene_version is whatever value
 			// lands here, and Solar echoes that back as ?v= on GET
 			// .../render-bundle. A hardcoded "" told every client the wrong
-			// value to send, independent of #401's own fix. sceneIntentMirrorFor
-			// now threads it straight through to whichever wire it picks,
-			// instead of hardcoding "" itself.
+			// value to send, independent of #401's own fix. lsdp.
+			// SceneIntentMirrorFor now threads it straight through to
+			// whichever wire it picks, instead of hardcoding "" itself.
 			//
 			// The FLUX is a required parameter of the resolution itself
 			// (#398), not an argument a call site can forget to consult:
-			// sceneIntentMirrorFor closes over BOTH wires and the returned
-			// function's own signature carries bluehost.Slot, so
+			// lsdp.SceneIntentMirrorFor closes over BOTH wires and the
+			// returned function's own signature carries bluehost.Slot, so
 			// startBridge's slot (already computed from the attestation
 			// action) determines which wire gets the mirror — a
 			// prepare-preview can never again land on the antenne wire the
@@ -388,9 +388,10 @@ func run() error {
 			// here left boundLeafSet permanently disabled on the stateless
 			// path even though the SAME mechanism is already proven safe on
 			// the legacy Show-backed path.
-			sceneIntent.MirrorFor = sceneIntentMirrorFor(lsdpWires{preview: previewWire, antenne: antenneWire, generation: generationWires})
+			intentWires := lsdp.IntentWires{Preview: previewWire, Antenne: antenneWire, Generation: generationWires}
+			sceneIntent.MirrorFor = lsdp.SceneIntentMirrorFor(intentWires)
 			sceneIntent.WireFlush = nativeFlush
-			activateWire := sceneIntentActivate(lsdpWires{preview: previewWire, antenne: antenneWire, generation: generationWires})
+			activateWire := lsdp.SceneIntentActivate(intentWires)
 			sceneIntent.Activate = func(sceneID, version string, slot bluehost.Slot) {
 				if slot == bluehost.SlotPreview {
 					previewSlot.ReleasePreview(sceneID)
@@ -400,7 +401,7 @@ func run() error {
 				}
 				activateWire(sceneID, version, slot)
 			}
-			sceneIntent.EmitRoster = sceneIntentEmitRoster(lsdpWires{preview: previewWire, antenne: antenneWire})
+			sceneIntent.EmitRoster = lsdp.SceneIntentEmitRoster(intentWires)
 			sceneIntent.Bridges = bluewire.NewRegistry()
 			sceneIntent.BeginLaneTransition = func(slot bluehost.Slot) func(bool) {
 				if slot == bluehost.SlotOnAir {
