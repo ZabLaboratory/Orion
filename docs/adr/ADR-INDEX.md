@@ -33,7 +33,7 @@ fait foi. Ne pas se fier à une ADR pour une route sans vérifier le code.
 | [017 — blueprint direct full-graph compile](017-blueprint-direct-full-graph-compile.md) | Compilation full-graph directe des blueprints | Historique |
 | [018 — CI Postgres substrat runner Zab](018-ci-postgres-substrat-runner-zab.md) | Runner CI Postgres substrat Zab | Clearance Bastion en attente — issue #318 |
 | [019 — LSDP/2.0 decision sink](019-lsdp2-decision-sink.md) | Publication des décisions de scène vers le serveur LSDP/2.0 (Orion décide) | Acceptée 2026-12-08 |
-| [020 — LSDP/2.0 freeze adoption](020-lsdp2-freeze-adoption.md) | Adoption du gel LSDP/2.0 (LSML 1.2, wire `lsdp.v2`, retraite 1.1, slots `__cam.slots.*` sur le fil 2.0) | Proposée 2026-12-09 — merge bloqué (D-9, D-6/D-7/D-10/D-16, tension D-15, #399) |
+| [020 — LSDP/2.0 freeze adoption](020-lsdp2-freeze-adoption.md) | Adoption du gel LSDP/2.0 (LSML 1.2, wire `lsdp.v2`, retraite 1.1, slots `__cam.slots.*` sur le fil 2.0) | Proposée 2026-12-09 — merge bloqué (D-9, D-6/D-7/D-10/D-16, #399) ; tension D-15 tranchée chantier 2/7 (2026-12-09, `lsdp.v2`) |
 | [020 — LSDP/2.0 freeze adoption](020-lsdp2-freeze-adoption.md) | Adoption du gel LSDP/2.0 + LSML 1.2 : renommage wire D-15, validateur 1.2, gate x-zab.capture, retraite 1.1, best-effort, slots, #398/#399 | Proposée 2026-12-09 — merge bloqué sur confirmation Mathias (D-6/D-7/D-9/D-10/D-16, tension D-15) |
 
 **Trous de numérotation : ADR 004 et ADR 005 absentes** (la numérotation

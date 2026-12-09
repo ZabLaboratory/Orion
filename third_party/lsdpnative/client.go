@@ -24,14 +24,26 @@ import (
 // LSDP/2.0 freeze D-15 (spec/LSDP-2.0.md, Lumencast/lumencast-protocol
 // main 46bafae4): the binding is named `lsdp.v2`; the draft token
 // `LSDP-TCP/2.0-draft2` is retired and a peer offering it gets
-// VERSION_MISMATCH.
+// VERSION_MISMATCH once the D-15 window closes.
 //
-// OPEN TENSION — DO NOT DEPLOY ON THIS VALUE ALONE: the frozen spec's
-// §3 (same file, l.139) describes the HELLO as `wire: "lsdp/2.0-tcp"`,
-// a second string for the same binding. This branch implements the D-15
-// reading (`lsdp.v2`, the frozen decision and the name §13.2 of LSDP/1.1
-// pre-reserved); the `lsdp/2.0-tcp` reading must be confirmed by Mathias
-// and aligned with the native server before any deployment. See ADR 020.
+// TRANCHÉ (chantier 2/7, 2026-12-09, ordre « Go fixer ce qui reste ») :
+// la valeur unique est `lsdp.v2`. La tension est résolue : D-15, D-1,
+// l'ADR 0001 Accepted (option C), le tableau §2 de la spec et le titre
+// du §3 disent tous `lsdp.v2` ; seule la ligne 139 du §3
+// (`wire: "lsdp/2.0-tcp"`) divergeait — une occurrence, un exemple
+// dans une liste de frames, pas une décision ; c'est une scorie du
+// nommage draft2, corrigée par erratum côté `lumencast-protocol`
+// (branche `Anaïs-Recherche-lsdp-2-wire-d15`). Le serveur natif et
+// Solar annoncent la même valeur dans le même chantier ; voir ADR 020
+// §2.2.
+//
+// D15-WINDOW: during the coordinated window only, a server HELLO is
+// also accepted under `lsdp/2.0-tcp` (the §3 string the previous
+// native branch announced) and `LSDP-TCP/2.0-draft2` (deployed), so
+// any side can migrate first without breaking the handshake. The
+// client itself never offers anything but `lsdp.v2`. Removal of the
+// transitional acceptance is window step 5; after it, D-15 applies
+// strictly (any other reply → INCOMPATIBLE_HELLO).
 //
 // COORDINATED DEPLOYMENT: this constant is the only HELLO token both
 // the LSDP/2.0 decision sink (internal/lsdpv2) and the shared native
@@ -42,6 +54,13 @@ import (
 // (src/server/native-server.ts NATIVE_WIRE, vendor/lsdp-native-browser).
 // Until that window, every side stays on draft2.
 const wire = "lsdp.v2"
+
+// wireAccepted reports whether a server HELLO wire is acceptable: the
+// frozen name, plus — D15-WINDOW only — the §3 string and the retired
+// draft2 token. See the comment on `wire`.
+func wireAccepted(replyWire string) bool {
+	return replyWire == wire || replyWire == "lsdp/2.0-tcp" || replyWire == "LSDP-TCP/2.0-draft2"
+}
 
 type frame struct {
 	kind    byte
@@ -115,7 +134,7 @@ func Dial(ctx context.Context, address, token string, security *tls.Config) (*Cl
 		Wire, Role string
 		Limits     struct{ FrameBytes, MessageBytes, WindowBytes, ChannelWindowBytes int }
 	}
-	if err = json.Unmarshal(response.body, &reply); err != nil || response.kind != 1 || response.channel != 0 || response.id != 0 || reply.Wire != wire || reply.Role != "server" || reply.Limits.FrameBytes < 1024 || reply.Limits.FrameBytes > 1048576 || reply.Limits.MessageBytes < 1 || reply.Limits.MessageBytes > 67108864 || reply.Limits.WindowBytes < reply.Limits.FrameBytes || reply.Limits.WindowBytes > 67108864 || reply.Limits.ChannelWindowBytes < 1 || reply.Limits.ChannelWindowBytes > reply.Limits.WindowBytes {
+	if err = json.Unmarshal(response.body, &reply); err != nil || response.kind != 1 || response.channel != 0 || response.id != 0 || !wireAccepted(reply.Wire) || reply.Role != "server" || reply.Limits.FrameBytes < 1024 || reply.Limits.FrameBytes > 1048576 || reply.Limits.MessageBytes < 1 || reply.Limits.MessageBytes > 67108864 || reply.Limits.WindowBytes < reply.Limits.FrameBytes || reply.Limits.WindowBytes > 67108864 || reply.Limits.ChannelWindowBytes < 1 || reply.Limits.ChannelWindowBytes > reply.Limits.WindowBytes {
 		conn.Close()
 		return nil, errors.New("INCOMPATIBLE_HELLO")
 	}

@@ -54,25 +54,41 @@ so one rename moves both. The `/ready` wire label
 `lsdpd` server (`src/core.rs` `WIRE`, `src/transport.rs`,
 `src/websocket.rs`), Solar (`src/server/native-server.ts`
 `NATIVE_WIRE`, `vendor/lsdp-native-browser/src/browser.js`) and Orion
-(this branch) must ship the rename together. A single side migrating
-early fails every handshake (`VERSION_MISMATCH` /
-`INCOMPATIBLE_WIRE` / `INCOMPATIBLE_HELLO` — pinned by
-`third_party/lsdpnative/client_test.go`: a draft2 reply is refused,
-and the client never offers draft2). Until that window, every side
-stays on draft2.
+(this branch) must ship the rename together. The three sides accept
+the three window values in reply (`lsdp.v2`, `lsdp/2.0-tcp`,
+`LSDP-TCP/2.0-draft2` — marqueur `D15-WINDOW`, pinned by
+`third_party/lsdpnative/client_test.go`), so the order inside the
+window no longer matters: any side can migrate first. The window is
+still a single scheduled operation, with an end-to-end handshake
+check after each move and removal of the transitional acceptance as
+step 5 (after which any other reply is `INCOMPATIBLE_HELLO`). Until
+that window, every side stays on draft2.
 
-### 2.2 Open tension in the freeze — NOT decided here (merge-blocker)
+### 2.2 Tension D-15 — TRANCHÉE (chantier 2/7, 2026-12-09)
 
-D-15 names the TCP binding `lsdp.v2`, but the frozen spec's §3
-(`spec/LSDP-2.0.md` l.139) describes the HELLO as
-`wire: "lsdp/2.0-tcp"` — two strings for the same binding. This branch
-implements the D-15 reading (`lsdp.v2`: the frozen decision row, and
-the name LSDP/1.1 §13.2 pre-reserved); the `lsdp/2.0-tcp` reading is
-pinned as rejected by `TestDialRejectsOtherWireStrings` so the choice
-is executable, not just documented. **The branch must not merge until
-Mathias confirms which string the HELLO carries** and the native
-server is aligned on it. If the answer is `lsdp/2.0-tcp`, change the
-`wire` constant and that test — nothing else.
+Valeur unique : **`lsdp.v2`** pour le champ HELLO `wire` (TCP) comme
+pour le nom du binding. Justification : D-15 (ligne de décision
+gelée) nomme le binding TCP `lsdp.v2` ; D-1 et l'ADR 0001 Accepted
+(option C) donnent la même paire (`lsdp.v2` TCP, `lsdp.v2-ws` WS) ;
+le tableau §2 de la spec et le titre du §3 (« Binding TCP
+(`lsdp.v2`) ») disent `lsdp.v2` ; LSDP-1 §13.2 pré-réserve `lsdp.v2`.
+Seule la ligne 139 du §3 (`wire: "lsdp/2.0-tcp"`) divergeait — une
+occurrence, un exemple dans une liste de frames, pas une décision ;
+c'est une scorie du nommage draft2, corrigée par erratum côté
+`lumencast-protocol` (branche `Anaïs-Recherche-lsdp-2-wire-d15`).
+Choisir `lsdp/2.0-tcp` aurait exigé de réécrire D-15, D-1, l'ADR 0001
+et le tableau §2 ; choisir `lsdp.v2` ne touche qu'une ligne de spec.
+De plus `lsdp/2.0-tcp` contient `/`, invalide comme token de
+sous-protocole (RFC 6455) : il ne peut pas servir de nom unifié des
+deux bindings. Le serveur natif (`src/core.rs`, `WIRE = "lsdp.v2"`)
+et Solar (`NATIVE_WIRE = "lsdp.v2"`) annoncent la même valeur dans
+le même chantier. La `lsdp/2.0-tcp` reading is no longer a live
+alternative: it is accepted inbound only, during the window
+(`wireAccepted`, marqueur `D15-WINDOW`, pinned by
+`TestDialAcceptsTransitionalWireStrings`), and its removal is window
+step 5. This section is no longer a merge-blocker; row 1 of §7 is
+closed by this chantier (the remaining merge-blockers are D-10, D-9,
+D-6, D-7, D-16, slots, #398, #399, best-effort).
 
 ### 2.3 Vendored validator → LSML 1.2 — implemented
 
@@ -115,30 +131,41 @@ scene nodes itself (it is a scene kind carried to Solar, which already
 renders it). **D-10 is a new decision awaiting explicit confirmation
 by Mathias; the branch must not merge before it.**
 
-### 2.6 Numbers (D-9) — verified, NOT changed
+### 2.6 Numbers (D-9) — FIXED on this branch, merge-blocked on D-9
 
-Verified 2026-12-09 (Go program, this branch): Go
-`json.Marshal(float64(-0))` renders `"-0"`, while freeze rule 5
-requires `"0"` — so `lsml.HashRaw`/`canonicalize` is non-conformant
-for `-0` today. Integers beyond float64's exact range already round
-to the nearest representable value (`9007199254740993` →
-`9007199254740992`) and `2.0` renders `"2"`, both conformant. The `-0`
-gap is documented in `hash.go` and **not fixed here: D-9 (loss of
-precision vs exact integers as strings) is Mathias's decision #1 in
-the gel report**. Do not change the hash before that confirmation —
-it would change every `scene_version` digest.
+Chantier 1/7, 2026-12-09: `lsml.HashRaw`/`canonicalize`
+(`third_party/lumencast-go/lsml/hash.go`) now renders float64 `-0` as
+`"0"` (LSML §3 rule 5), including the `json.Number` `"-0"`/`"-0.0"`
+path. Integers beyond float64's exact range already rounded to the
+nearest representable value (`9007199254740993` → `9007199254740992`)
+and `2.0` renders `"2"`. The 13 cases of
+`conformance/v1/fixtures/number-canon.json` are asserted in
+`hash_rule5_test.go` (`TestHashRaw_NumberCanonRule5`, 13/13). **The
+branch must not merge before Mathias confirms D-9** — the rounding is
+an explicit precision loss, and it changes `scene_version` digests
+for any bundle carrying a `-0` (or an integer beyond 2^53 hashed
+before this fix).
 
-### 2.7 Not implemented here — D-6 / D-7 / D-16
+### 2.7 D-6 / D-7 — IMPLEMENTED on this branch (chantier 1/7); D-16 conformant
 
 - D-6 (`src` OU `bind.src`, `value` OU `bind.value`, mutually
-  exclusive): no exclusivity check added to `authoring_gate.go`.
-- D-7 (`__lit.*` reserved): no explicit read-only guard added to
-  `wireLegal` (`internal/lsdp/mirror.go`); Orion already emits and
-  consumes `__lit.*` per the rules.
-- D-16 (specs in English): this ADR is written in English following
-  the ADR 019 precedent, not as a decision on D-16.
-- All three are new decisions awaiting explicit confirmation; they are
-  additive and reversible, and none blocks the rest of this branch.
+  exclusive): exclusivity check in `authoring_gate.go` (`gateWalk`,
+  `GATE_MALFORMED_NODE`); tests `TestGate_StaticSrcAndBindSrc_Rejected`,
+  `TestGate_StaticValueAndBindValue_Rejected`,
+  `TestGate_OneSideAlone_Passes`.
+- D-7 (`__lit.*` reserved): explicit guard in `wireLegal`
+  (`internal/lsdp/mirror.go`) — a `__lit.*` path is wire-legal only
+  when the bundle seeder knows it (bound-leaf set); an adapter must
+  not write a `__lit.*` leaf the seeder never emitted, even when the
+  bound-leaf gate is inactive. Test `TestWireLegal_LitReserved`
+  (`internal/lsdp/mirror_test.go`). Seeding via `bundle.defaults`
+  is untouched.
+- D-16 (specs in English): Orion's normative LSDP/2.0 specs are this
+  ADR and ADR 019, both written in English; no translation was needed
+  in this repo.
+- All three decisions are new and await explicit confirmation by
+  Mathias; the branch must not merge before it. They are additive and
+  reversible.
 
 ### 2.8 LSDP/1.1 retirement — M9
 
@@ -298,11 +325,11 @@ This branch must not merge until each of these is answered:
 
 | # | Question | Blocks |
 |---|---|---|
-| 1 | **D-15 tension**: does the HELLO carry `lsdp.v2` (D-15) or `lsdp/2.0-tcp` (spec §3)? | The wire rename (§2.1–2.2) |
+| 1 | **D-15 tension — CLOSED by chantier 2/7 (2026-12-09)** : HELLO carries `lsdp.v2` (D-15, D-1, ADR 0001, §2 table, §3 title); spec §3 l.139 (`lsdp/2.0-tcp`) was an erratum, fixed on branch `Anaïs-Recherche-lsdp-2-wire-d15` | — (was: the wire rename, §2.1–2.2) |
 | 2 | **D-10**: confirm `meet.peer` admitted in LSML 1.2 (conformance recommended, not required) | The validator update (§2.3, §2.5) |
 | 3 | **D-9**: confirm rule 5 — integers > 2^53 round to the nearest float64 (precision loss), or exact integers as strings everywhere (breaks existing bundles)? | The `-0` fix (§2.6) and the signed-admission hash |
-| 4 | **D-6**: confirm `src` OU `bind.src` / `value` OU `bind.value` exclusivity | Exclusivity checks (not implemented, §2.7) |
-| 5 | **D-7**: confirm `__lit.*` reserved (read-only runtimes, adapters must not write, UIs must not surface) | The explicit guard (not implemented, §2.7) |
+| 4 | **D-6**: confirm `src` OU `bind.src` / `value` OU `bind.value` exclusivity | Exclusivity checks (implemented chantier 1/7, §2.7) |
+| 5 | **D-7**: confirm `__lit.*` reserved (read-only runtimes, adapters must not write, UIs must not surface) | The explicit guard (implemented chantier 1/7, §2.7) |
 | 6 | **D-16**: confirm specs in English | Nothing in code; this ADR's language |
 | 7 | **Slots (§4)**: Solar-side confirmation that it reads `__cam.slots.*` from `orion/state` (option A decided here; implementation deferred until confirmed) | Slot emission on the 2.0 wire |
 | 8 | **#398**: review this branch's E2E proof and close the issue | Issue closure (not done here) |
@@ -323,8 +350,9 @@ deploys nothing.
 - **Positive**: nothing in this branch changes the local decision
   path when the sink is disabled, the 1.1 mirror, or any live
   behaviour — the wire rename is the only behavioural change, and it
-  is inert until the coordinated window (draft2 peers are refused,
-  which is the freeze's own rule).
+  is inert until the coordinated window (after window step 5, any
+  non-`lsdp.v2` reply is refused, which is the freeze's own rule;
+  during the window the three values are accepted transitionally).
 - **Negative / risk**: the vendored validator now deliberately drifts
   from upstream (§2.3) — the resync procedure must honour the
   divergence note or the 1.2 delta is silently lost.
@@ -338,8 +366,9 @@ deploys nothing.
 
 - `third_party/lumencast-go/lsml`: validator 1.2 incl. `instance` +
   `meet.peer`, legacy-version rejection, hash stability.
-- `third_party/lsdpnative`: HELLO carries `lsdp.v2`; draft2 and
-  other wire strings refused (`INCOMPATIBLE_HELLO`).
+- `third_party/lsdpnative`: HELLO carries `lsdp.v2`; transitional
+  replies (`lsdp/2.0-tcp`, draft2) accepted during the window, other
+  wire strings refused (`INCOMPATIBLE_HELLO`).
 - `internal/lsdpv2`: sink behaviour unchanged (fake server now
   answers `lsdp.v2`).
 - `internal/compiler`: authoring gate incl. the four
