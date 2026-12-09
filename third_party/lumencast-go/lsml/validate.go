@@ -21,7 +21,7 @@ type Report struct {
 	Warnings []Issue
 }
 
-// Validate runs the LSML 1.0 schema, animation discipline,
+// Validate runs the LSML 1.2 schema, animation discipline,
 // accessibility, and bind-path checks. Returns a non-empty Report on
 // any finding ; len(Report.Errors) == 0 means the bundle passes.
 func Validate(b *Bundle) *Report {
@@ -84,7 +84,7 @@ func validateNode(r *Report, base string, raw json.RawMessage, assets *Assets) {
 		return
 	}
 	if !knownPrimitive(kind) {
-		r.Errors = append(r.Errors, Issue{base + ".kind", fmt.Sprintf("unknown primitive %q (LSML 1.0 supports : stack, grid, frame, text, image, shape, media, repeat)", kind)})
+		r.Errors = append(r.Errors, Issue{base + ".kind", fmt.Sprintf("unknown primitive %q (LSML 1.2 supports : stack, grid, frame, text, image, shape, media, repeat, instance, meet.peer)", kind)})
 		return
 	}
 
@@ -109,7 +109,7 @@ func validateNode(r *Report, base string, raw json.RawMessage, assets *Assets) {
 				continue
 			}
 			r.Errors = append(r.Errors, Issue{base + ".animate." + k,
-				"only transform, opacity, filter are animatable in LSML 1.0"})
+				"only transform, opacity, filter are animatable in LSML 1.2"})
 		}
 	}
 
@@ -117,7 +117,7 @@ func validateNode(r *Report, base string, raw json.RawMessage, assets *Assets) {
 	if kind == "image" {
 		if _, hasAlt := node["alt"]; !hasAlt {
 			r.Errors = append(r.Errors, Issue{base + ".alt",
-				"required for image (LSML 1.0 § 13). Use \"\" for decorative images."})
+				"required for image (LSML 1.2 § 13). Use \"\" for decorative images."})
 		}
 		// Asset host check.
 		if assets != nil && len(assets.AllowedHosts) > 0 {
@@ -141,8 +141,18 @@ func validateNode(r *Report, base string, raw json.RawMessage, assets *Assets) {
 }
 
 func knownPrimitive(kind string) bool {
+	// LSML 1.2 catalog: the nine 1.1 closed primitives (spec §6.1 —
+	// stack, grid, frame, text, image, shape, media, repeat,
+	// instance) plus `meet.peer` (freeze D-10,
+	// lumencast-protocol#38 volet 1, conformance "recommended, not
+	// required"). D-10 is a NEW decision awaiting explicit confirmation
+	// by Mathias: the meet.peer entry is prepared in this research
+	// branch only and the branch must not merge before that
+	// confirmation (see ADR 020). `meet.peer` has no renderer in
+	// Orion — it is a scene kind carried to Solar, which already
+	// renders it.
 	switch kind {
-	case "stack", "grid", "frame", "text", "image", "shape", "media", "repeat":
+	case "stack", "grid", "frame", "text", "image", "shape", "media", "repeat", "instance", "meet.peer":
 		return true
 	}
 	return false

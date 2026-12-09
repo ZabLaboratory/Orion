@@ -19,7 +19,29 @@ import (
 	"time"
 )
 
-const wire = "LSDP-TCP/2.0-draft2"
+// wire is the HELLO negotiation token of the native TCP binding.
+//
+// LSDP/2.0 freeze D-15 (spec/LSDP-2.0.md, Lumencast/lumencast-protocol
+// main 46bafae4): the binding is named `lsdp.v2`; the draft token
+// `LSDP-TCP/2.0-draft2` is retired and a peer offering it gets
+// VERSION_MISMATCH.
+//
+// OPEN TENSION — DO NOT DEPLOY ON THIS VALUE ALONE: the frozen spec's
+// §3 (same file, l.139) describes the HELLO as `wire: "lsdp/2.0-tcp"`,
+// a second string for the same binding. This branch implements the D-15
+// reading (`lsdp.v2`, the frozen decision and the name §13.2 of LSDP/1.1
+// pre-reserved); the `lsdp/2.0-tcp` reading must be confirmed by Mathias
+// and aligned with the native server before any deployment. See ADR 020.
+//
+// COORDINATED DEPLOYMENT: this constant is the only HELLO token both
+// the LSDP/2.0 decision sink (internal/lsdpv2) and the shared native
+// resource (internal/lsdpreception, ORION_LSDP_NATIVE_ADDRESS) speak.
+// Renaming it here breaks the handshake against any server still on
+// draft2. It must ship in ONE window with: the Rust lsdpd server
+// (src/core.rs WIRE, src/transport.rs, src/websocket.rs) and Solar
+// (src/server/native-server.ts NATIVE_WIRE, vendor/lsdp-native-browser).
+// Until that window, every side stays on draft2.
+const wire = "lsdp.v2"
 
 type frame struct {
 	kind    byte

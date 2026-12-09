@@ -335,7 +335,7 @@ func ready(deps PublicDeps) http.HandlerFunc {
 			"scenes_loaded": len(deps.Show.IDs()),
 		}
 		if deps.NativeLSDPCheck != nil {
-			body["native_lsdp"] = map[string]any{"ready": true, "wire": "LSDP-TCP/2.0-draft2", "address": deps.Config.NativeLSDPAddress, "resource": deps.Config.NativeLSDPResource}
+			body["native_lsdp"] = map[string]any{"ready": true, "wire": "lsdp.v2", "address": deps.Config.NativeLSDPAddress, "resource": deps.Config.NativeLSDPResource}
 		}
 		writeJSON(w, http.StatusOK, body)
 	}

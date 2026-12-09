@@ -26,7 +26,7 @@ func TestReadyReportsExactSharedNative(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
 		t.Fatal(err)
 	}
-	if response.Code != http.StatusOK || !result.Native.Ready || result.Native.Address != "127.0.0.1:4520" || result.Native.Resource != "orion/state" || result.Native.Wire != "LSDP-TCP/2.0-draft2" {
+	if response.Code != http.StatusOK || !result.Native.Ready || result.Native.Address != "127.0.0.1:4520" || result.Native.Resource != "orion/state" || result.Native.Wire != "lsdp.v2" {
 		t.Fatalf("native proof missing: %s", response.Body.String())
 	}
 }

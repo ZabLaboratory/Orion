@@ -318,6 +318,53 @@ func TestGate_NilBundle(t *testing.T) {
 	}
 }
 
+// --- x-zab.capture vendor contract (RFC-0001 + Amendment 2) ---
+//
+// Before this branch, GateLSMLBundle never called CheckZabCaptureNodes:
+// an invalid capture node passed the gate because the core walk ignores
+// vendor-prefixed kinds.
+
+func TestGate_ZabCaptureMissingSourceKind_Rejected(t *testing.T) {
+	layout := `{"kind":"frame","children":[
+		{"kind":"x-zab.capture","x-zab.deviceRef":"cam-a","size":{"w":100,"h":100}}
+	]}`
+	d := GateLSMLBundle(bundleFrom(t, layout))
+	if !hasCode(d, GateZabCaptureInvalid) {
+		t.Fatalf("capture node without x-zab.sourceKind must be refused: %+v", d.Items)
+	}
+}
+
+func TestGate_ZabCaptureVisualWithoutSize_Rejected(t *testing.T) {
+	layout := `{"kind":"frame","children":[
+		{"kind":"x-zab.capture","x-zab.sourceKind":"media.webcam","x-zab.deviceRef":"cam-a"}
+	]}`
+	d := GateLSMLBundle(bundleFrom(t, layout))
+	if !hasCode(d, GateZabCaptureInvalid) {
+		t.Fatalf("visual capture node without size must be refused: %+v", d.Items)
+	}
+}
+
+func TestGate_ZabCaptureBadDeviceRef_Rejected(t *testing.T) {
+	layout := `{"kind":"frame","children":[
+		{"kind":"x-zab.capture","x-zab.sourceKind":"media.mic","x-zab.deviceRef":"USB_Device_0"}
+	]}`
+	d := GateLSMLBundle(bundleFrom(t, layout))
+	if !hasCode(d, GateZabCaptureInvalid) {
+		t.Fatalf("capture node with a physical device id must be refused: %+v", d.Items)
+	}
+}
+
+func TestGate_ZabCaptureValid_Passes(t *testing.T) {
+	layout := `{"kind":"frame","children":[
+		{"kind":"x-zab.capture","x-zab.sourceKind":"media.webcam","x-zab.deviceRef":"cam-a","size":{"w":100,"h":100}},
+		{"kind":"x-zab.capture","x-zab.sourceKind":"media.mic","x-zab.deviceRef":"mic-a"}
+	]}`
+	d := GateLSMLBundle(bundleFrom(t, layout))
+	if d.HasErrors() {
+		t.Fatalf("valid capture nodes refused: %+v", d.Items)
+	}
+}
+
 func itoa(i int) string {
 	if i == 0 {
 		return "0"

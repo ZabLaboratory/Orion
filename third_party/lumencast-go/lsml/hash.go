@@ -15,7 +15,7 @@ import (
 // being self-referential.
 const zeroHash = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 
-// HashBundle computes the LSML 1.0 content hash for a bundle. Returns
+// HashBundle computes the LSML 1.2 content hash for a bundle. Returns
 // the lowercase hex sha256 plus the canonical JSON bytes. The bundle
 // is not modified.
 //
@@ -33,9 +33,17 @@ func HashBundle(b *Bundle) (string, []byte, error) {
 	return HashRaw(raw)
 }
 
-// HashRaw computes the LSML 1.0 content hash for a bundle supplied as raw
+// HashRaw computes the LSML 1.2 content hash for a bundle supplied as raw
 // JSON, under the exact rules documented on HashBundle. Returns the
 // lowercase hex sha256 plus the canonical JSON bytes.
+//
+// KNOWN GAP vs freeze rule 5 (D-9, #41) — VERIFIED 2026-12-09, NOT
+// CHANGED HERE: a float64 -0 canonicalises to "-0", while rule 5
+// requires "0" (json.Marshal(float64(-0)) renders "-0"). Integers
+// beyond float64's exact range already round to the nearest
+// representable value (9007199254740993 → 9007199254740992) and 2.0
+// renders "2", both conformant. The -0 fix is blocked on Mathias
+// confirming D-9; do not change this function before that (see ADR 020).
 //
 // Use this — not HashBundle — to VERIFY a bundle that came from elsewhere.
 // Bundle is a typed VIEW of the format, not a container for it: a document

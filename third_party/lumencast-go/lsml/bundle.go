@@ -1,15 +1,24 @@
-// Package lsml implements the LSML 1.0 scene format : type definitions,
+// Package lsml implements the LSML 1.2 scene format : type definitions,
 // validation, and content-hash canonicalisation.
 //
 // LSML bundles are JSON documents whose top-level shape and primitive
 // catalog are documented at
 // https://github.com/Lumencast/lumencast-protocol/blob/main/spec/LSML-1.md.
+//
+// LSML 1.2 (LSDP/2.0 freeze, D-4/D-10, 2026-12-09): the 1.2 primitive
+// catalog is the nine 1.1 closed primitives (spec §6.1, incl.
+// `instance`) plus `meet.peer` (D-10, conformance "recommended, not
+// required" — see the note on knownPrimitive; the merge of this
+// vendored update is blocked until Mathias confirms D-10, as are
+// D-6/D-7/D-16). Validate accepts exactly Version: a legacy 1.0/1.1
+// bundle is validated by its own minor's validator (12-month legacy
+// window, D-15), not by this package.
 package lsml
 
 import "encoding/json"
 
 // Version is the LSML major.minor this package implements.
-const Version = "1.0"
+const Version = "1.2"
 
 // Bundle is the top-level scene document.
 type Bundle struct {
@@ -38,10 +47,10 @@ type OperatorInput struct {
 
 // Assets is the asset declaration block.
 type Assets struct {
-	AllowedHosts []string         `json:"allowedHosts,omitempty"`
-	Fonts        []FontAsset      `json:"fonts,omitempty"`
-	Preload      []string         `json:"preload,omitempty"`
-	Extra        map[string]any   `json:"-"`
+	AllowedHosts []string       `json:"allowedHosts,omitempty"`
+	Fonts        []FontAsset    `json:"fonts,omitempty"`
+	Preload      []string       `json:"preload,omitempty"`
+	Extra        map[string]any `json:"-"`
 }
 
 // FontAsset is one font declaration.
