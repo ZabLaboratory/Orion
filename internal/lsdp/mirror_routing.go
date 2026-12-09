@@ -15,7 +15,7 @@
 package lsdp
 
 import (
-	"github.com/ZabLaboratory/Orion/internal/bluehost"
+	"github.com/ZabLaboratory/Orion/internal/protocol"
 	"github.com/ZabLaboratory/Orion/internal/runtime"
 )
 
@@ -76,7 +76,7 @@ type IntentWires struct {
 }
 
 // SceneIntentMirrorFor resolves scene-intent's LSDP projection target
-// BY FLUX (#398): the flux the caller is bridging (bluehost.Slot —
+// BY FLUX (#398): the flux the caller is bridging (protocol.Slot —
 // already computed by startBridge from the attestation action,
 // SlotPreview for prepare-preview / SlotOnAir for take) is a required
 // parameter of the resolution itself, never information the closure can
@@ -96,24 +96,24 @@ type IntentWires struct {
 // its own "" (the pre-#401 posture, when #398's own scope didn't yet know
 // about the resolver-keying fix).
 //
-// F2 (Vigil): bluehost.Slot is `type Slot string` (host.go:31-35), not a
+// F2 (Vigil): protocol.Slot is `type Slot string` (protocol/slot.go), not a
 // closed enum — the prior `if slot == SlotPreview { preview } else {
 // antenne }` sent EVERY non-preview value, including one that is neither
 // SlotPreview nor SlotOnAir, to the live antenne wire: "unknown → live"
 // is exactly the fail-open shape #398 exists to remove (the same shape
 // as the cockpit's unfiltered-`target` finding). No slot value other than
-// the two bluehost constants reaches this function today — slot is
+// the two protocol constants reaches this function today — slot is
 // derived strictly binary from the attested action in startBridge — so
 // this is not a live path, but the explicit switch with a nil default
 // makes an unrecognised slot fail CLOSED (no mirror, no bridge) instead
 // of silently landing on the antenne.
-func SceneIntentMirrorFor(wires IntentWires) func(sceneID, sceneVersion string, slot bluehost.Slot, bundle []byte) runtime.SceneMirror {
-	return func(sceneID, sceneVersion string, slot bluehost.Slot, bundle []byte) runtime.SceneMirror {
+func SceneIntentMirrorFor(wires IntentWires) func(sceneID, sceneVersion string, slot protocol.Slot, bundle []byte) runtime.SceneMirror {
+	return func(sceneID, sceneVersion string, slot protocol.Slot, bundle []byte) runtime.SceneMirror {
 		var mirror runtime.SceneMirror
 		switch slot {
-		case bluehost.SlotPreview:
+		case protocol.SlotPreview:
 			mirror = wires.Preview.MirrorForLSML(sceneID, sceneVersion, bundle)
-		case bluehost.SlotOnAir:
+		case protocol.SlotOnAir:
 			mirror = wires.Antenne.MirrorForLSML(sceneID, sceneVersion, bundle)
 		default:
 			return nil
@@ -129,12 +129,12 @@ func SceneIntentMirrorFor(wires IntentWires) func(sceneID, sceneVersion string, 
 // SceneIntentActivate changes the selected wire's active scene after the
 // caller has applied the real validated keyframe. SetActive must not publish
 // an empty snapshot before the render bundle state is present.
-func SceneIntentActivate(wires IntentWires) func(sceneID, sceneVersion string, slot bluehost.Slot) {
-	return func(sceneID, sceneVersion string, slot bluehost.Slot) {
+func SceneIntentActivate(wires IntentWires) func(sceneID, sceneVersion string, slot protocol.Slot) {
+	return func(sceneID, sceneVersion string, slot protocol.Slot) {
 		switch slot {
-		case bluehost.SlotPreview:
+		case protocol.SlotPreview:
 			wires.Preview.SetActive(sceneID)
-		case bluehost.SlotOnAir:
+		case protocol.SlotOnAir:
 			wires.Antenne.SetActive(sceneID)
 		}
 		if wires.Generation != nil {
@@ -147,13 +147,13 @@ func SceneIntentActivate(wires IntentWires) func(sceneID, sceneVersion string, s
 // scene-intent mirror. It is a best-effort capability of the dual LSDP wire:
 // minimal test registries and bespoke embedders may omit it without changing
 // scene-intent execution.
-func SceneIntentEmitRoster(wires IntentWires) func(bluehost.Slot, []runtime.RosterEntry) {
-	return func(slot bluehost.Slot, entries []runtime.RosterEntry) {
+func SceneIntentEmitRoster(wires IntentWires) func(protocol.Slot, []runtime.RosterEntry) {
+	return func(slot protocol.Slot, entries []runtime.RosterEntry) {
 		var target SceneMirrorRegistry
 		switch slot {
-		case bluehost.SlotPreview:
+		case protocol.SlotPreview:
 			target = wires.Preview
-		case bluehost.SlotOnAir:
+		case protocol.SlotOnAir:
 			target = wires.Antenne
 		default:
 			return

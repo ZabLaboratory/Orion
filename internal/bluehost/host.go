@@ -21,17 +21,18 @@ import (
 
 	blueruntime "github.com/ZabLaboratory/Blue/runtime/go"
 	"github.com/ZabLaboratory/Orion/internal/effects"
+	"github.com/ZabLaboratory/Orion/internal/protocol"
 )
 
-// Slot names the two isolated instance roles a Host manages. Per §4.4
-// step 6 and invariant §5.10, no on-air effect is ever armed before a
-// take is committed — Preview and OnAir are always distinct instances,
-// never the same handle re-tagged.
-type Slot string
+// Slot names the two isolated instance roles a Host manages —
+// re-exported from internal/protocol (type alias: bluehost.Slot IS
+// protocol.Slot), so internal/lsdp can route on it without importing
+// this package. See internal/protocol/slot.go.
+type Slot = protocol.Slot
 
 const (
-	SlotPreview Slot = "preview"
-	SlotOnAir   Slot = "on-air"
+	SlotPreview = protocol.SlotPreview
+	SlotOnAir   = protocol.SlotOnAir
 )
 
 var (
