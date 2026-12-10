@@ -37,30 +37,29 @@ import (
 // de nom unifié des deux bindings — le token WS reste `lsdp.v2-ws`
 // (inchangé). Voir ADR 020 §2.2.
 //
-// D15-WINDOW: during the coordinated window only, a server HELLO is
-// also accepted under `lsdp.v2` (the value the 2026-12-09 chantier
-// announced), `LSDP-TCP/2.0-draft2` (deployed draft token) and the
-// bare `draft2` string, so any side can migrate first without
-// breaking the handshake. The client itself never offers anything
-// but `lsdp/2.0-tcp`. Removal of the transitional acceptance is
-// window step 5; after it, D-15 applies strictly (any other reply →
-// INCOMPATIBLE_HELLO).
+// D-15 applies strictly since window step 5 (executed 2026-12-10):
+// the transitional acceptance of `lsdp.v2` (the value the 2026-12-09
+// chantier announced), `LSDP-TCP/2.0-draft2` (deployed draft token)
+// and the bare `draft2` string is REMOVED. Any server HELLO reply
+// other than `lsdp/2.0-tcp` is INCOMPATIBLE_HELLO. The bare `draft2`
+// literal was never a valid wire value — it was only ever a
+// transitional acceptance string, and it is refused like any other
+// non-frozen value. The client itself never offers anything but
+// `lsdp/2.0-tcp`.
 //
 // COORDINATED DEPLOYMENT: this constant is the only HELLO token both
 // the LSDP/2.0 decision sink (internal/lsdpv2) and the shared native
 // resource (internal/lsdpreception, ORION_LSDP_NATIVE_ADDRESS) speak.
 // Renaming it here breaks the handshake against any server still on
-// draft2. It must ship in ONE window with: the Rust lsdpd server
+// draft2. It ships in ONE window with: the Rust lsdpd server
 // (src/core.rs WIRE, src/transport.rs, src/websocket.rs) and Solar
 // (src/server/native-server.ts NATIVE_WIRE, vendor/lsdp-native-browser).
-// Until that window, every side stays on draft2.
 const wire = "lsdp/2.0-tcp"
 
 // wireAccepted reports whether a server HELLO wire is acceptable: the
-// frozen name, plus — D15-WINDOW only — the 2026-12-09 value and the
-// draft2 tokens. See the comment on `wire`.
+// frozen name only. See the comment on `wire`.
 func wireAccepted(replyWire string) bool {
-	return replyWire == wire || replyWire == "lsdp.v2" || replyWire == "LSDP-TCP/2.0-draft2" || replyWire == "draft2"
+	return replyWire == wire
 }
 
 type frame struct {

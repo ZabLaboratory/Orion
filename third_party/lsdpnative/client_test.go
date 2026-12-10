@@ -19,12 +19,14 @@ import (
 // du §3 de la spec (`wire: "lsdp/2.0-tcp"`) comme un erratum — elle
 // ne l'était pas. Le token WS reste `lsdp.v2-ws` (`/` invalide en
 // sous-protocole RFC 6455).
-// D15-WINDOW: a server HELLO is also accepted under `lsdp.v2` (the
-// value the 2026-12-09 chantier announced), `LSDP-TCP/2.0-draft2`
-// and the bare `draft2` string (transitional, window step 5 removes
-// them); the client itself never offers anything but `lsdp/2.0-tcp`.
-// TestDialAcceptsTransitionalWireStrings pins that window acceptance;
-// TestDialRejectsOtherWireStrings pins that anything else is refused.
+// D-15 strict (window step 5 executed 2026-12-10): the only accepted
+// server HELLO wire is `lsdp/2.0-tcp`. The former transitional values
+// `lsdp.v2` (the value the 2026-12-09 chantier announced),
+// `LSDP-TCP/2.0-draft2` and the bare `draft2` string are now REFUSED
+// (`INCOMPATIBLE_HELLO`); the client itself never offers anything but
+// `lsdp/2.0-tcp`. TestDialRejectsTransitionalWireStrings pins that
+// refusal; TestDialRejectsOtherWireStrings pins that anything else is
+// refused too.
 
 type helloProbe struct {
 	wire string
@@ -103,17 +105,20 @@ func TestDialSendsFrozenWire(t *testing.T) {
 	}
 }
 
-func TestDialAcceptsTransitionalWireStrings(t *testing.T) {
-	// D15-WINDOW: a server still on the 2026-12-09 value (`lsdp.v2`)
-	// or on draft2 (`LSDP-TCP/2.0-draft2`, bare `draft2`) answers
-	// with that string; the client accepts it so any side can migrate
-	// first inside the window. The client itself still offers only
-	// `lsdp/2.0-tcp`. Window step 5 removes this acceptance (and this test
-	// becomes a refusal test again).
+func TestDialRejectsTransitionalWireStrings(t *testing.T) {
+	// Window step 5 (executed 2026-12-10): the former transitional
+	// values are refused. A server still on the 2026-12-09 value
+	// (`lsdp.v2`) or on draft2 (`LSDP-TCP/2.0-draft2`, bare `draft2`)
+	// gets INCOMPATIBLE_HELLO; the bare `draft2` literal was never a
+	// valid wire value. The client itself still offers only
+	// `lsdp/2.0-tcp`.
 	for _, transitional := range []string{"lsdp.v2", "LSDP-TCP/2.0-draft2", "draft2"} {
 		probe, err := runHelloProbe(t, transitional)
-		if err != nil {
-			t.Fatalf("Dial against a %q server: %v", transitional, err)
+		if err == nil {
+			t.Fatalf("Dial must refuse a %q HELLO reply (window step 5)", transitional)
+		}
+		if !strings.Contains(err.Error(), "INCOMPATIBLE_HELLO") {
+			t.Fatalf("reply %q: expected INCOMPATIBLE_HELLO, got %v", transitional, err)
 		}
 		if probe.wire != "lsdp/2.0-tcp" {
 			t.Fatalf("HELLO wire = %q, want %q — the client must never offer %q", probe.wire, "lsdp/2.0-tcp", transitional)
@@ -122,9 +127,10 @@ func TestDialAcceptsTransitionalWireStrings(t *testing.T) {
 }
 
 func TestDialRejectsOtherWireStrings(t *testing.T) {
-	// Anything outside {`lsdp/2.0-tcp`, `lsdp.v2`, `LSDP-TCP/2.0-draft2`,
-	// `draft2`} is refused, including the truncated `LSDP-TCP/2.0`.
-	for _, other := range []string{"lsdp.v2.draft2", "LSDP-TCP/2.0", ""} {
+	// Anything outside {`lsdp/2.0-tcp`} is refused, including the
+	// truncated `LSDP-TCP/2.0` and the former transitional values
+	// (`lsdp.v2`, `LSDP-TCP/2.0-draft2`, `draft2`).
+	for _, other := range []string{"lsdp.v2", "LSDP-TCP/2.0-draft2", "draft2", "lsdp.v2.draft2", "LSDP-TCP/2.0", ""} {
 		_, err := runHelloProbe(t, other)
 		if err == nil {
 			t.Fatalf("Dial must refuse a %q HELLO reply", other)
