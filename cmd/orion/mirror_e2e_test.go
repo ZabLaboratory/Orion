@@ -66,14 +66,14 @@ func TestSceneIntent_E2E_PreviewNeverReachesAntenne(t *testing.T) {
 	// silence check (e2eExpectSilence) must never be read again. Each
 	// leg below therefore dials the connections it observes with, and
 	// a silence-checked connection is discarded afterwards.
-	previewConn := e2eDial(t, ctx, e2eMountWire(t, previewWire))
+	previewConn := e2eDial(ctx, t, e2eMountWire(t, previewWire))
 	defer previewConn.Close(websocket.StatusNormalClosure, "")
-	antenneSilent := e2eDial(t, ctx, e2eMountWire(t, antenneWire))
+	antenneSilent := e2eDial(ctx, t, e2eMountWire(t, antenneWire))
 	defer antenneSilent.Close(websocket.StatusNormalClosure, "")
 
 	// Drain the join snapshots (holding scene — no active scene yet).
-	e2eReadFrame(t, ctx, previewConn)
-	e2eReadFrame(t, ctx, antenneSilent)
+	e2eReadFrame(ctx, t, previewConn)
+	e2eReadFrame(ctx, t, antenneSilent)
 
 	wires := lsdp.IntentWires{Preview: previewWire, Antenne: antenneWire}
 	mirrorFor := lsdp.SceneIntentMirrorFor(wires)
@@ -91,7 +91,7 @@ func TestSceneIntent_E2E_PreviewNeverReachesAntenne(t *testing.T) {
 		SceneVersion: "sha256:test-1",
 		State:        map[string]json.RawMessage{"score.team_a": json.RawMessage(`14`)},
 	})
-	if got := e2eReadLeaf(t, ctx, previewConn, "score.team_a"); got != "14" {
+	if got := e2eReadLeaf(ctx, t, previewConn, "score.team_a"); got != "14" {
 		t.Fatalf("preview subscriber saw score.team_a = %q, want 14", got)
 	}
 	e2eExpectSilence(t, antenneSilent, "prepare-preview produced a frame on the antenne wire (#398)")
@@ -109,9 +109,9 @@ func TestSceneIntent_E2E_PreviewNeverReachesAntenne(t *testing.T) {
 		SceneVersion: "sha256:test-1",
 		State:        map[string]json.RawMessage{"score.team_a": json.RawMessage(`42`)},
 	})
-	antenneConn := e2eDial(t, ctx, e2eMountWire(t, antenneWire))
+	antenneConn := e2eDial(ctx, t, e2eMountWire(t, antenneWire))
 	defer antenneConn.Close(websocket.StatusNormalClosure, "")
-	if got := e2eReadLeaf(t, ctx, antenneConn, "score.team_a"); got != "42" {
+	if got := e2eReadLeaf(ctx, t, antenneConn, "score.team_a"); got != "42" {
 		t.Fatalf("antenne subscriber saw score.team_a = %q, want 42 (take never reached the antenna)", got)
 	}
 	e2eExpectSilence(t, previewConn, "take produced a frame on the preview wire")
@@ -120,12 +120,12 @@ func TestSceneIntent_E2E_PreviewNeverReachesAntenne(t *testing.T) {
 	//    unrecognised slot must reach NO wire at all. Fresh subscribers
 	//    on both wires (the earlier ones are spent by their silence
 	//    checks) must observe nothing.
-	previewFresh := e2eDial(t, ctx, e2eMountWire(t, previewWire))
+	previewFresh := e2eDial(ctx, t, e2eMountWire(t, previewWire))
 	defer previewFresh.Close(websocket.StatusNormalClosure, "")
-	antenneFresh := e2eDial(t, ctx, e2eMountWire(t, antenneWire))
+	antenneFresh := e2eDial(ctx, t, e2eMountWire(t, antenneWire))
 	defer antenneFresh.Close(websocket.StatusNormalClosure, "")
-	e2eReadFrame(t, ctx, previewFresh)
-	e2eReadFrame(t, ctx, antenneFresh)
+	e2eReadFrame(ctx, t, previewFresh)
+	e2eReadFrame(ctx, t, antenneFresh)
 	if m := mirrorFor("scene-1", "sha256:test-1", bluehost.Slot("unknown"), nil); m != nil {
 		t.Fatal("unrecognised slot must yield no mirror (fail-closed)")
 	}
@@ -149,7 +149,7 @@ func e2eMountWire(t *testing.T, wire *lsdp.Wire) string {
 
 // e2eDial opens an LSDP/1.1 connection carrying ZabGate header-trust
 // headers (operator) and subscribes to the live endpoint.
-func e2eDial(t *testing.T, ctx context.Context, wsURL string) *websocket.Conn {
+func e2eDial(ctx context.Context, t *testing.T, wsURL string) *websocket.Conn {
 	t.Helper()
 	c, resp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
 		Subprotocols: []string{lproto.SubProtocolV1_1},
@@ -173,7 +173,7 @@ func e2eDial(t *testing.T, ctx context.Context, wsURL string) *websocket.Conn {
 
 // e2eReadFrame returns the next state frame, skipping out-of-band roster
 // frames.
-func e2eReadFrame(t *testing.T, ctx context.Context, c *websocket.Conn) any {
+func e2eReadFrame(ctx context.Context, t *testing.T, c *websocket.Conn) any {
 	t.Helper()
 	for {
 		_, raw, err := c.Read(ctx)
@@ -194,7 +194,7 @@ func e2eReadFrame(t *testing.T, ctx context.Context, c *websocket.Conn) any {
 // e2eReadLeaf reads state frames until one carries leaf, and returns its
 // value (Snapshot state or Delta patch). Fails if no such frame arrives
 // before the deadline.
-func e2eReadLeaf(t *testing.T, ctx context.Context, c *websocket.Conn, leaf string) string {
+func e2eReadLeaf(ctx context.Context, t *testing.T, c *websocket.Conn, leaf string) string {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {

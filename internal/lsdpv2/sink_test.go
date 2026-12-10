@@ -91,6 +91,12 @@ func newFakeServer(t *testing.T, hash string, stateDoc map[string]any) *fakeServ
 
 func (s *fakeServer) addr() string { return s.listener.Addr().String() }
 
+func (s *fakeServer) refuseNextApply(code string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.failApplyOnceWith = code
+}
+
 func (s *fakeServer) serve() {
 	for {
 		conn, err := s.listener.Accept()
@@ -160,8 +166,7 @@ func (s *fakeServer) handle(conn net.Conn, send *uint32, channel uint32, id uint
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	switch value["kind"] {
-	case "get":
+	if value["kind"] == "get" {
 		s.gets++
 		ack(map[string]any{"target": Target, "state": s.stateDoc, "stateHash": s.hash})
 		return
@@ -256,7 +261,7 @@ func TestEmitRetriesOnceOnBaseMismatch(t *testing.T) {
 	srv := newFakeServer(t, hash, map[string]any{
 		"scene_control": map[string]any{"defaults": map[string]any{"desired": map[string]any{}}},
 	})
-	srv.failApplyOnceWith = "BASE_MISMATCH"
+	srv.refuseNextApply("BASE_MISMATCH")
 	sink := New(srv.addr(), "")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -275,7 +280,7 @@ func TestEmitSurfacesRefusalAndRedials(t *testing.T) {
 	srv := newFakeServer(t, hash, map[string]any{
 		"scene_control": map[string]any{"defaults": map[string]any{"desired": map[string]any{}}},
 	})
-	srv.failApplyOnceWith = "AUTH_DENIED"
+	srv.refuseNextApply("AUTH_DENIED")
 	sink := New(srv.addr(), "")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -284,7 +289,6 @@ func TestEmitSurfacesRefusalAndRedials(t *testing.T) {
 		t.Fatalf("expected AUTH_DENIED, got %v", err)
 	}
 	// The refused connection is dropped: the next Emit redials.
-	srv.failApplyOnceWith = ""
 	if err := sink.Emit(ctx, testDecision()); err != nil {
 		t.Fatalf("second Emit: %v", err)
 	}

@@ -57,35 +57,9 @@
 
 ## Décisions à prendre (Mathias)
 
-### D1. CI Orion — rouvrir le groupe, restaurer le JIT, ou basculer sur `ubuntu-latest`
+### D1. Hébergement de la CI
 
-- **Bloque : Mathias (décision de sécurité org).**
-- Contexte : le workflow `CI` a la même cause racine que `File sizes`
-  (voir F3). Il ne déclenche que sur PR vers main — d'où l'absence de runs
-  CI queued aujourd'hui — mais ses 9 jobs demandent
-  `[self-hosted, vps-ovh, zab-orion]` et le label `zab-orion` n'existe sur
-  **aucun** des 3 runners. La prochaine PR vers main verra sa CI rester
-  queued.
-- Options :
-  - **(a) Rouvrir le groupe aux dépôts publics**
-    (`allows_public_repositories: true`) **+** ajouter le label `zab-orion`
-    aux runners — restaure la CI self-hosted, mais ouvre le VPS au code des
-    PRs (risque documenté : exécution de code via PR fork sur dépôt public ;
-    à cadrer : garde anti-fork, approval des PRs externes, ou groupe dédié
-    restreint à Orion). **Déconseillé sans garde-fous.**
-  - **(b) Remettre en service l'orchestrateur JIT**
-    (`zab-runner-orchestrator`, mort depuis ~fin octobre, dernier succès JIT
-    2026-10-25, runs `jit-orion-*`) — runners éphémères isolés, la voie
-    recommandée pour un dépôt public, mais exige un accès `ubuntu`/root au
-    VPS et une remise en service à diagnostiquer.
-  - **(c) Basculer la CI sur `ubuntu-latest` job par job** — à étudier job
-    par job : le job `e2e` suppose PostgreSQL natif sur le runner et
-    l'absence de Docker ; faisable sur hébergé avec `services: postgres`,
-    mais c'est un chantier, pas un renommage de label.
-- **Recommandation du rapport : (b) pour la CI si le VPS doit rester le lieu
-  d'exécution, sinon (c). (a) seul est déconseillé sans garde-fous.**
-- Référence : `fix-traitable/orion-runners-vps-ovh-2026-12-10.md` §5,
-  `FIX-TRAITABLE-2026-12-10.md` §5.
+Les neuf jobs CI des PR internes utilisent des runners GitHub hébergés éphémères. Les huit jobs Go gardent l'identité de lecture dédiée au module privé Blue, limitée au téléchargement, et désactivent le cache Actions. Les PR de forks restent exclues de ces jobs.
 
 ### D2. Bascule antenne capsule signée — Go requis (proposée : vendredi 2027-01-08, 10:00 CET)
 
@@ -106,14 +80,9 @@
 
 ## Reste à faire
 
-### R1. Workflow `CI` : 9 jobs + label `zab-orion` + commentaire `ci.yml` à corriger
+### R1. CI sur le dépôt public
 
-- **Bloque : décision D1 (Mathias).**
-- Le commentaire en tête de `ci.yml` parle d'un « repo-scoped fast
-  rediscovery path » via `zab-orion` et d'une « org GitHub Actions billing
-  frozen » — deux affirmations contredites par les faits (aucun runner
-  `zab-orion` ; Solar tourne sur `ubuntu-latest` dans la même org).
-- Référence : `fix-traitable/orion-runners-vps-ovh-2026-12-10.md` §5.
+Le workflow corrigé a démarré les jobs sur les runners hébergés. Le contrôle `govulncheck` a détecté deux avis dans la bibliothèque standard de l'ancien compilateur. La CI et les configurations de construction utilisent désormais Go 1.26.12. Les résultats par révision sont consultables sur la [PR de qualification](https://github.com/ZabLaboratory/Orion/pull/471).
 
 ### R2. #399 : retirer le `docker restart` du script hôte VPS
 
@@ -168,22 +137,13 @@
   le PC — procédure exacte en 6 étapes dans le runbook.
 - Référence : `FIX-TRAITABLE-2026-12-10.md` §6.
 
-### R8. Accès `anais` au VPS pour les diagnostics futurs des runners
+### R8. Accès au diagnostic VPS
 
-- **Bloque : décision Mathias (droits `ubuntu` / `deploy` / `docker`).**
-- État constaté : `anais` n'est pas dans le groupe `docker`, pas de `sudo`,
-  `journalctl` illisible, `HOME=/`. Pour tout diagnostic futur des runners
-  (logs `_diag`, `docker logs`), il faudra les droits `ubuntu`/`deploy`/
-  `docker` — ou une décision de Mathias.
-- Référence : `fix-traitable/orion-runners-vps-ovh-2026-12-10.md` §2 et §5.
+Le 10 décembre, le contrôle d'autorisation sur le VPS a confirmé que le compte de diagnostic dispose de l'élévation prévue. La connexion SSH depuis le poste d'Anaïs reste à vérifier par son utilisatrice.
 
-### R9. Nettoyage VPS : commandes `docker logs zab-runner-orchestrator` d'août toujours vivantes
+### R9. Lecteurs de journaux du VPS
 
-- **Bloque : à confirmer (hors périmètre du diagnostic, signalé à l'occasion).**
-- État : très nombreuses commandes `docker logs … zab-runner-orchestrator`
-  de l'utilisateur `ubuntu`, datant de 2026-08-04/05, toujours vivantes
-  (CPU 8–9 min chacune), non touchées.
-- Référence : `fix-traitable/orion-runners-vps-ovh-2026-12-10.md` §5.
+Le 10 décembre, six clients `docker logs` de 127 à 128 jours écrivaient dans des pipes, avec un shell parent adopté par le PID 1. L'identification de leurs propriétaires reste ouverte.
 
 ## Rien à faire
 
@@ -193,8 +153,3 @@
   2026-12-11). Ne pas les relancer : ils pointent sur d'anciens SHA avec
   l'ancien `runs-on`. Le run #85 sur main actuelle est vert (F3).
 - Référence : `fix-traitable/orion-runners-vps-ovh-2026-12-10.md` §5.
-
-## Compteur
-
-- **Faits : 3** (F1–F3) — **Décisions à prendre : 2** (D1–D2) —
-  **Reste à faire : 9** (R1–R9) — **Rien à faire : 1** (N1).
