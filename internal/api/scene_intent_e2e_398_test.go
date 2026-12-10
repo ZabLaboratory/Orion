@@ -158,3 +158,45 @@ func TestSceneIntent_E2E398_UnadmittedTakeReachesNoWire(t *testing.T) {
 	preview.assertSilent(t, "unadmitted take on preview")
 	antenne.assertSilent(t, "unadmitted take on antenne")
 }
+
+// TestSceneIntent_E2E398_TargetActionMismatchRejected pins the #398
+// defense-in-depth added on this branch: `target` was decoded but never
+// read, so a contradictory intent (prepare-preview + target=on-air, or
+// take-on-air + target=preview) was silently accepted and routed by
+// action alone. Both contradictory pairs must now fail with 400
+// TARGET_ACTION_MISMATCH before attestation, touching neither wire.
+// An absent `target` stays accepted (legacy senders); only the exact
+// preview/on-air confusion is fail-closed.
+func TestSceneIntent_E2E398_TargetActionMismatchRejected(t *testing.T) {
+	pub, priv, _ := ed25519.GenerateKey(nil)
+	bundle := alignedBundle(t)
+	now := time.Now()
+	ref := signedRefNoProgram(t, priv, "canvas-key-1", now, "scene-1")
+
+	cases := []struct {
+		name   string
+		action attestation.Action
+		target string
+	}{
+		{"prepare-preview with target=on-air", attestation.ActionPreparePreview, "on-air"},
+		{"take-on-air with target=preview", attestation.ActionTakeOnAir, "preview"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			deps, preview, antenne := e2e398Deps(t, pub, noProgramEnvelope(bundle))
+			rec := sendIntent(t, deps, ref, tc.action, tc.target, "intent-e2e398-mismatch")
+			if rec.Code != http.StatusBadRequest {
+				t.Fatalf("mismatched target: expected 400, got %d: %s", rec.Code, rec.Body.String())
+			}
+			var resp sceneIntentResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+				t.Fatalf("mismatched target: undecodable body %q: %v", rec.Body.String(), err)
+			}
+			if resp.Reason != "TARGET_ACTION_MISMATCH" {
+				t.Fatalf("mismatched target: expected reason TARGET_ACTION_MISMATCH, got %q", resp.Reason)
+			}
+			preview.assertSilent(t, "mismatched target on preview")
+			antenne.assertSilent(t, "mismatched target on antenne")
+		})
+	}
+}
