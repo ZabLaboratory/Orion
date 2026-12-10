@@ -37,6 +37,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"github.com/Lumencast/lumencast-go/protocol"
 	lserver "github.com/Lumencast/lumencast-go/server"
 
@@ -217,6 +219,18 @@ func (w *Wire) boundLeavesForLSML(sceneID string, raw []byte) boundLeafSet {
 	w.boundLeavesCache[key] = bound
 	w.mu.Unlock()
 	return bound
+}
+
+// Close drains the LSDP wire for shutdown (Orion #399): it sends a WS
+// Close frame (1001 GoingAway) to every live subscriber through the
+// kit's Server.CloseAll, BEFORE the owning http.Server is shut down.
+// Without this step the process exit cuts the connections with no Close
+// frame and clients observe an abrupt EOF. It does not wait for clients
+// to acknowledge; subscribers resync via snapshot / since_sequence on
+// reconnect, as before. Nil-safe on a never-built wire only via the
+// caller checking w != nil (Wire is always constructed by NewWire).
+func (w *Wire) Close() {
+	w.srv.CloseAll(websocket.StatusGoingAway, "orion shutting down")
 }
 
 // Handler returns the kit's LSDP/1.1 WebSocket handler so the public

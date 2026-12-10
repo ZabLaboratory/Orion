@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coder/websocket"
+
 	"github.com/Lumencast/lumencast-go/protocol"
 )
 
@@ -93,6 +95,14 @@ type Server struct {
 	// roster nor as the active scene.
 	holding *Scene
 
+	// conns tracks live WebSocket connections (registered in serveLSDP,
+	// unregistered when the handler returns) so CloseAll can send a
+	// proper WS Close frame at shutdown instead of letting the process
+	// exit cut the TCP connection with no Close frame (Orion #399).
+	// Orion-local addition — see README.orion.md.
+	connsMu sync.Mutex
+	conns   map[*websocket.Conn]struct{}
+
 	httpSrv *http.Server
 	addr    string
 }
@@ -122,6 +132,7 @@ func New(cfg Config) (*Server, error) {
 		logger:  cfg.Logger,
 		scenes:  make(map[string]*Scene),
 		holding: newScene(holdingSceneID),
+		conns:   make(map[*websocket.Conn]struct{}),
 	}, nil
 }
 
@@ -397,6 +408,31 @@ func (s *Server) ActiveScene() *Scene {
 // ErrSceneNotFound is returned by SetActive and Scene when the id is
 // unknown.
 var ErrSceneNotFound = errors.New("server: scene not found")
+
+// CloseAll sends a WS Close frame with the given code/reason to every
+// live connection, then closes the underlying TCP connections.
+//
+// This is the drain half of a graceful shutdown (Orion #399): without
+// it, http.Server.Shutdown does not touch hijacked WebSocket
+// connections, so the process exit cuts them with no Close frame and
+// clients see an abrupt EOF (1006). CloseAll must be called BEFORE
+// http.Server.Shutdown; it returns once the Close frames are written,
+// it does not wait for clients to acknowledge.
+//
+// Orion-local addition (vendored kit) — see README.orion.md. The durable
+// home for this is upstream lumencast-go; on resync, either upstream has
+// it (drop the local copy) or re-apply it and update the note.
+func (s *Server) CloseAll(code websocket.StatusCode, reason string) {
+	s.connsMu.Lock()
+	conns := make([]*websocket.Conn, 0, len(s.conns))
+	for c := range s.conns {
+		conns = append(conns, c)
+	}
+	s.connsMu.Unlock()
+	for _, c := range conns {
+		_ = c.Close(code, reason)
+	}
+}
 
 // Reset drops every registered scene and clears active state. In-flight
 // subscribers are detached. Intended for test harnesses (interop

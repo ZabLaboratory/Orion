@@ -20,6 +20,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coder/websocket"
@@ -32,13 +33,22 @@ import (
 )
 
 // Server bundles the WS handlers. All state lives in the dependencies
-// (Show, Inbox, TestSessionManager); the server itself is stateless.
+// (Show, Inbox, TestSessionManager); the server itself is stateless,
+// except for the live-connection registry below, which exists only so
+// CloseAll can drain the sockets at shutdown (Orion #399).
 type Server struct {
 	Show    *runtime.Show
 	Inbox   *adapters.Inbox
 	Test    *runtime.TestSessionManager
 	Logger  *slog.Logger
 	Metrics *obs.Metrics
+
+	// conns tracks live WebSocket connections (registered after Accept,
+	// unregistered when the handler returns) so CloseAll can send a
+	// proper WS Close frame at shutdown instead of letting the process
+	// exit cut the TCP connection with no Close frame (#399).
+	connsMu sync.Mutex
+	conns   map[*connection]struct{}
 
 	// AuthSource is the seam through which the show WS endpoints derive
 	// the caller Identity — the SAME seam the HTTP gates use (ADR 016
@@ -53,6 +63,42 @@ type Server struct {
 	// exists for Solar browser WebSockets, which cannot send a custom header.
 	LocalViewerToken string
 	LocalViewerUser  string
+}
+
+func (s *Server) register(conn *connection) {
+	s.connsMu.Lock()
+	if s.conns == nil {
+		s.conns = make(map[*connection]struct{})
+	}
+	s.conns[conn] = struct{}{}
+	s.connsMu.Unlock()
+}
+
+func (s *Server) unregister(conn *connection) {
+	s.connsMu.Lock()
+	delete(s.conns, conn)
+	s.connsMu.Unlock()
+}
+
+// CloseAll drains the bespoke wire for shutdown (Orion #399): it sends
+// a WS Close frame with the given code/reason to every live connection,
+// then closes the underlying TCP connections. Call BEFORE
+// http.Server.Shutdown: Shutdown does not touch hijacked WebSocket
+// connections, so without this step the process exit cuts them with no
+// Close frame and clients observe an abrupt EOF (1006). It returns once
+// the Close frames are written; it does not wait for clients to
+// acknowledge. connection.close is idempotent, so the handlers' deferred
+// close after CloseAll is a no-op.
+func (s *Server) CloseAll(code websocket.StatusCode, reason string) {
+	s.connsMu.Lock()
+	conns := make([]*connection, 0, len(s.conns))
+	for conn := range s.conns {
+		conns = append(conns, conn)
+	}
+	s.connsMu.Unlock()
+	for _, conn := range conns {
+		conn.close(code, reason)
+	}
 }
 
 // identityFrom derives the caller Identity through the configured
@@ -106,6 +152,8 @@ func (s *Server) ServeShowStream(w http.ResponseWriter, r *http.Request) {
 	}
 	conn := newConnection(c, id, s.Logger, s.Metrics)
 	defer conn.close(websocket.StatusNormalClosure, "")
+	s.register(conn)
+	defer s.unregister(conn)
 
 	s.Metrics.WSConnections.WithLabelValues("show", string(id.Role)).Inc()
 	defer s.Metrics.WSConnections.WithLabelValues("show", string(id.Role)).Dec()
@@ -145,6 +193,8 @@ func (s *Server) ServeTestSession(w http.ResponseWriter, r *http.Request) {
 	conn := newConnection(c, id, s.Logger, s.Metrics)
 	defer conn.close(websocket.StatusNormalClosure, "")
 	defer s.Test.Disconnect(sessionID)
+	s.register(conn)
+	defer s.unregister(conn)
 
 	s.Metrics.WSConnections.WithLabelValues("test", string(id.Role)).Inc()
 	defer s.Metrics.WSConnections.WithLabelValues("test", string(id.Role)).Dec()
