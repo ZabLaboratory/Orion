@@ -8,10 +8,10 @@
 // (ORION_399_HARNESS=server) that mounts the exact live WS surfaces
 // main.go mounts — bespoke /api/v1/show/stream and LSDP/1.1
 // /api/v1/show/stream.lsdp — on a real http.Server, then runs
-// main.go's shutdown sequence verbatim on SIGTERM: signal.NotifyContext
+// main.go's shutdown sequence on an OS interrupt: signal.NotifyContext
 // + http.Server.Shutdown(10 s) + exit. The parent dials one bespoke and
-// one LSDP client, confirms both receive a snapshot, sends SIGTERM
-// (what `docker restart` sends), and records, per client, what the read
+// one LSDP client, confirms both receive a snapshot, sends a shutdown signal
+// (SIGTERM on Unix or Ctrl+Break on Windows), and records what the read
 // side observes (clean WS Close frame vs abrupt TCP loss) and how fast,
 // then restarts the server and measures reconnect + resnapshot time.
 // Two full cycles are run, matching the runbook's ≥ 2-cycle requirement
@@ -237,6 +237,7 @@ func dialLSDP(t *testing.T, base string) *websocket.Conn {
 func startServer(t *testing.T) (*exec.Cmd, string) {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=TestOrion399HarnessServer", "-test.v")
+	configureShutdownProcess(cmd)
 	cmd.Env = append(os.Environ(), harnessEnv+"=server")
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
@@ -246,6 +247,12 @@ func startServer(t *testing.T) (*exec.Cmd, string) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		if cmd.ProcessState == nil {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+		}
+	})
 	reader := bufio.NewReader(stdout)
 	// The child is a `go test` binary: it prints its own `=== RUN ...`
 	// banners to stdout before the harness prints LISTEN. Skip every
@@ -260,17 +267,17 @@ func startServer(t *testing.T) (*exec.Cmd, string) {
 				errCh <- err
 				return
 			}
-			lineCh <- strings.TrimSpace(line)
+			if strings.HasPrefix(line, "LISTEN ") {
+				lineCh <- strings.TrimSpace(line)
+				return
+			}
 		}
 	}()
 	deadline := time.After(30 * time.Second)
 	for {
 		select {
 		case line := <-lineCh:
-			if strings.HasPrefix(line, "LISTEN ") {
-				return cmd, "http://" + strings.TrimPrefix(line, "LISTEN ")
-			}
-			// `go test` banner or harness log line — ignore.
+			return cmd, "http://" + strings.TrimPrefix(line, "LISTEN ")
 		case err := <-errCh:
 			_ = cmd.Wait()
 			t.Fatalf("server stdout closed before LISTEN: %v", err)
@@ -310,18 +317,20 @@ func TestOrion399_RestartImpact(t *testing.T) {
 
 		// `docker restart orion` sends SIGTERM first.
 		t0 := time.Now()
-		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
-			t.Fatalf("cycle %d: SIGTERM: %v", cycle, err)
+		if err := signalShutdown(cmd); err != nil {
+			t.Fatalf("cycle %d: signal shutdown: %v", cycle, err)
 		}
 		bespokeOut := <-bespokeCh
 		lsdpOut := <-lsdpCh
 		_ = bespoke.Close(websocket.StatusNormalClosure, "")
 		_ = lsdpConn.Close(websocket.StatusNormalClosure, "")
-		err := cmd.Wait()
+		if err := cmd.Wait(); err != nil {
+			t.Fatalf("cycle %d: server exit: %v", cycle, err)
+		}
 		exitLatency := time.Since(t0)
 		t.Logf("cycle %d: bespoke clean=%v code=%s latency=%s err=%q", cycle, bespokeOut.clean, bespokeOut.code, bespokeOut.latency, bespokeOut.rawError)
 		t.Logf("cycle %d: lsdp    clean=%v code=%s latency=%s err=%q", cycle, lsdpOut.clean, lsdpOut.code, lsdpOut.latency, lsdpOut.rawError)
-		t.Logf("cycle %d: process exit err=%v exit_latency=%s (SIGTERM->exit)", cycle, err, exitLatency)
+		t.Logf("cycle %d: process exit latency=%s (signal->exit)", cycle, exitLatency)
 
 		// Reconnect + resnapshot: the spectator-side recovery.
 		t1 := time.Now()
@@ -332,10 +341,12 @@ func TestOrion399_RestartImpact(t *testing.T) {
 		t.Logf("cycle %d: reconnect+resnapshot both clients in %s", cycle, resync)
 		_ = b2.Close(websocket.StatusNormalClosure, "")
 		_ = l2.Close(websocket.StatusNormalClosure, "")
-		if err := cmd2.Process.Signal(syscall.SIGTERM); err != nil {
+		if err := signalShutdown(cmd2); err != nil {
 			t.Fatalf("cycle %d: stop second server: %v", cycle, err)
 		}
-		_ = cmd2.Wait()
+		if err := cmd2.Wait(); err != nil {
+			t.Fatalf("cycle %d: second server exit: %v", cycle, err)
+		}
 
 		if !bespokeOut.clean || !lsdpOut.clean {
 			t.Errorf("cycle %d: expected a clean drain (WS Close frame) on both surfaces, got bespoke clean=%v code=%s lsdp clean=%v code=%s", cycle, bespokeOut.clean, bespokeOut.code, lsdpOut.clean, lsdpOut.code)
