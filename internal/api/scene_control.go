@@ -12,6 +12,7 @@ import (
 	"github.com/ZabLaboratory/Orion/internal/lsdpreception"
 	"github.com/ZabLaboratory/Orion/internal/lsdpv2"
 	native "github.com/ZabLaboratory/Orion/third_party/lsdpnative"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -53,6 +54,7 @@ type SceneControl struct {
 	mu          sync.Mutex
 	desired     map[string]SceneSelection
 	current     map[string]string
+	observed    map[string]any
 	opMu        sync.Mutex
 	seenCommit  string
 	seenRelease string
@@ -133,14 +135,20 @@ func (c *SceneControl) Run(ctx context.Context) error {
 	// Keep failed attempts admitted once as well: otherwise their own failed
 	// observation schedules another attempt and creates an unbounded write loop.
 	lastDesired := map[string]SceneSelection{}
+	lastControl := NewSceneControlDocument()
 	c.reception.Watch(ctx, "orion/state", func(state any) {
 		root, _ := state.(map[string]any)
+		if root["scene_control"] == nil {
+			c.recoverNative(ctx, lastControl)
+			return
+		}
 		raw, err := json.Marshal(root["scene_control"])
 		var d SceneControlDocument
 		if err != nil || len(raw) > 65536 || json.Unmarshal(raw, &d) != nil || validateSceneControl(d) != nil {
 			c.log("invalid native scene control", errors.New("SCENE_CONTROL_INVALID"))
 			return
 		}
+		lastControl = d
 		c.mu.Lock()
 		c.desired = d.Defaults.Desired
 		c.mu.Unlock()
@@ -194,6 +202,69 @@ func (c *SceneControl) Run(ctx context.Context) error {
 		}
 	}, func(err error) { c.log("scene-control subscription reconnecting", err) })
 	return ctx.Err()
+}
+
+// Reconnection to an empty receiver is a delivery recovery of the live owners.
+// Keep activation identities and their command results; re-running selectScene
+// would construct another Blue instance and repeat its on-start effects.
+func (c *SceneControl) recoverNative(ctx context.Context, previous SceneControlDocument) {
+	for ctx.Err() == nil {
+		attempt, cancel := context.WithTimeout(ctx, 5*time.Second)
+		state, err := c.reception.Read(attempt, "orion/state")
+		root, _ := state.(map[string]any)
+		if err == nil && root["scene_control"] != nil {
+			cancel()
+			return // A concurrent controller has already supplied the authority.
+		}
+		if err == nil && c.opMu.TryLock() {
+			document := NewSceneControlDocument()
+			c.mu.Lock()
+			document.Defaults.Desired = maps.Clone(c.desired)
+			document.Defaults.Observed = maps.Clone(previous.Defaults.Observed)
+			for lane, value := range c.observed {
+				document.Defaults.Observed[lane] = value
+			}
+			c.mu.Unlock()
+			if c.deps.RecoverNative != nil {
+				err = c.deps.RecoverNative(attempt)
+			}
+			if err == nil {
+				err = c.reception.WriteLeavesFromState(attempt, "orion/state", func(state any) ([]any, error) {
+					root, _ := state.(map[string]any)
+					if root["scene_control"] != nil {
+						return nil, nil
+					}
+					return []any{map[string]any{"op": "add", "path": "/scene_control", "value": document}}, nil
+				})
+			}
+			c.opMu.Unlock()
+			cancel()
+			if err == nil {
+				return
+			}
+		} else if err == nil {
+			err = errors.New("NATIVE_RECOVERY_SELECTION_BUSY")
+		}
+		cancel()
+		c.log("native scene recovery unavailable", err)
+		if errors.Is(err, lsdpreception.ErrNativeRecoveryStopped) {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+func (c *SceneControl) rememberObservation(lane string, value any) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.observed == nil {
+		c.observed = map[string]any{}
+	}
+	c.observed[lane] = value
 }
 func (c *SceneControl) lane(ctx context.Context, lane string, queue chan SceneSelection) {
 	var cancel context.CancelFunc
@@ -274,6 +345,7 @@ func (c *SceneControl) selectScene(ctx context.Context, lane string, selection S
 		if reason != "" {
 			value["reason"] = reason
 		}
+		c.rememberObservation(lane, value)
 		if err := c.reception.WriteLeaf(ackCtx, "orion/state", "/scene_control/defaults/observed/"+lane, value); err != nil {
 			c.log("selection observation unavailable", err)
 		}

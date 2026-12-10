@@ -52,6 +52,9 @@ func (r *Reception) WriteLeavesFromState(ctx context.Context, target string, bui
 		if err != nil {
 			return err
 		}
+		if len(operations) == 0 {
+			return nil
+		}
 		client, err := native.Dial(ctx, r.Address, "", nil)
 		if err != nil {
 			return err

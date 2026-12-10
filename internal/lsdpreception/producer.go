@@ -39,6 +39,9 @@ type DeliveryStatus struct {
 	Delivered  uint64 `json:"delivered"`
 }
 
+var ErrNativeRecoveryConflict = errors.New("NATIVE_RECOVERY_DOCUMENT_CONFLICT")
+var ErrNativeRecoveryStopped = errors.New("NATIVE_RECOVERY_STOPPED")
+
 func (p *Producer) Status() DeliveryStatus {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -50,10 +53,11 @@ type producerClient interface {
 	Close() error
 }
 type delivery struct {
-	target     string
-	document   any
-	operations []map[string]any
-	barrier    chan error
+	target       string
+	document     any
+	operations   []map[string]any
+	barrier      chan error
+	restoreEmpty bool
 }
 
 func NewProducer(parent context.Context, reception *Reception) *Producer {
@@ -201,6 +205,31 @@ func (p *Producer) Flush(ctx context.Context) error {
 		return err
 	}
 }
+
+// RestoreEmpty serializes recovery with normal publication. A populated scene
+// belongs to its current writer and is never replaced by recovery.
+func (p *Producer) RestoreEmpty(ctx context.Context, target string, document any) error {
+	data, err := json.Marshal(document)
+	if err != nil {
+		return err
+	}
+	result := make(chan error, 1)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-p.done:
+		return errors.New("NATIVE_LSDP_STOPPED")
+	case p.queue <- delivery{target: target, document: json.RawMessage(data), barrier: result, restoreEmpty: true}:
+	}
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-p.done:
+		return errors.New("NATIVE_LSDP_STOPPED")
+	case err := <-result:
+		return err
+	}
+}
 func (p *Producer) Check(ctx context.Context) error {
 	if err := p.Error(); err != nil {
 		return err
@@ -222,6 +251,31 @@ func (p *Producer) run() {
 		case <-p.ctx.Done():
 			return
 		case job := <-p.queue:
+			if job.restoreEmpty {
+				err := p.Error()
+				if err == nil {
+					var wanted any
+					err = json.Unmarshal(job.document.(json.RawMessage), &wanted)
+					ctx, cancel := context.WithTimeout(p.ctx, 5*time.Second)
+					if err == nil {
+						err = p.reception.WriteLeavesFromState(ctx, job.target, func(before any) ([]any, error) {
+							if before == nil {
+								return []any{map[string]any{"op": "replace", "path": "", "value": wanted}}, nil
+							}
+							if treeHash(before) != treeHash(wanted) {
+								return nil, ErrNativeRecoveryConflict
+							}
+							return nil, nil
+						})
+					}
+					cancel()
+					// The next delta must read the real post-recovery baseline,
+					// including a competing publisher's populated document.
+					delete(states, job.target)
+				}
+				job.barrier <- err
+				continue
+			}
 			if job.barrier != nil {
 				job.barrier <- p.Error()
 				continue

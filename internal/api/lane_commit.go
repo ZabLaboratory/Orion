@@ -88,9 +88,11 @@ func (c *SceneControl) commitLaneRoles(ctx context.Context, commit lsdpreception
 			if source, ok := receipt.Sources[pair.dst]; ok {
 				value = map[string]any{"scene_id": source.SceneID, "scene_version": source.ArtifactSet, "source_version": source.SceneVersion, "status": "active", "take_command_id": commit.TakeCommandID}
 			}
+			c.rememberObservation(pair.dst, value)
 			operations = append(operations, map[string]any{"op": "add", "path": "/scene_control/defaults/observed/" + pair.dst, "value": value})
 		}
 	}
+	c.rememberObservation("lane_commit", receipt)
 	operations = append(operations, map[string]any{"op": "add", "path": "/scene_control/defaults/observed/lane_commit", "value": receipt})
 	ackCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()

@@ -148,6 +148,7 @@ observe:
 		return append(ops, map[string]any{"op": "add", "path": "/scene_control/defaults/observed/release_program", "value": observed}), nil
 	})
 	if changed {
+		c.rememberObservation("program", map[string]any{"status": "inactive", "release_command_id": r.CommandID})
 		c.mu.Lock()
 		c.desired = desired
 		delete(c.current, "program")
@@ -164,6 +165,7 @@ observe:
 			c.log("program release final receipt unavailable", finalErr)
 		}
 	}
+	c.rememberObservation("release_program", result)
 	if err != nil {
 		c.log("program release observation unavailable", err)
 	}

@@ -154,7 +154,10 @@ type SceneIntentDeps struct {
 	// seeded.
 	Activate func(sceneID, sceneVersion string, slot bluehost.Slot)
 	// WireFlush requires the native receiver's application ACK before success.
-	WireFlush           func(context.Context) error
+	WireFlush func(context.Context) error
+	// RecoverNative republishes owned live projections after receiver state loss,
+	// without re-admitting a scene or replaying its Blue effects.
+	RecoverNative       func(context.Context) error
 	PresentScene        ScenePresenter
 	BeginLaneTransition func(bluehost.Slot) func(bool)
 	CommitLaneRoles     func(context.Context, lsdpreception.LaneCommit) lsdpreception.LaneCommitReceipt

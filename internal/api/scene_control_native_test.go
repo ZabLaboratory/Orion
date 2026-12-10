@@ -93,6 +93,7 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 		return laneFor(slot).MirrorForLSML(id, version, source)
 	}
 	deps.Activate = func(id, _ string, slot bluehost.Slot) { laneFor(slot).SetActive(id) }
+	deps.RecoverNative = hub.RecoverNative
 	deps.BeginLaneTransition = func(slot bluehost.Slot) func(bool) { return laneFor(slot).BeginTransition() }
 	deps.PresentScene = NativeScenePresenter(reception, func(slot bluehost.Slot, id, version string, raw []byte) (map[string]any, error) {
 		return laneFor(slot).PrepareSource(id, version, raw)
@@ -130,7 +131,9 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			_ = control.Run(runCtx)
+			if err := control.Run(runCtx); err != nil && runCtx.Err() == nil {
+				t.Errorf("scene controller stopped: %v", err)
+			}
 		}()
 		return func() { stop(); <-done }
 	}
@@ -162,11 +165,19 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 	}
 	publishPhase := func(phase string) {
 		raw, _ := json.Marshal(map[string]any{"type": "control-proof", "phase": phase})
-		response, err := http.Post(os.Getenv("ORION_TEST_LOCAL_HTTP")+"/__render_diag", "application/json", bytes.NewReader(raw))
+		request, err := http.NewRequestWithContext(ctx, http.MethodPost, os.Getenv("ORION_TEST_LOCAL_HTTP")+"/__render_diag", bytes.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("Content-Type", "application/json")
+		response, err := http.DefaultClient.Do(request)
 		if err != nil {
 			t.Fatal(err)
 		}
 		response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("observer rejected phase %s: %s", phase, response.Status)
+		}
 		time.Sleep(1200 * time.Millisecond)
 	}
 	selection := SceneSelection{SceneID: id, Version: artifactSet, StreamID: "stream-1"}
@@ -386,7 +397,12 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 	stopRestored := startControl(controller)
 	defer stopRestored()
 	wait("selection on fresh Orion hosts", func(state map[string]any) bool {
-		return active(state, "program") != "" && active(state, "preview") != ""
+		for _, lane := range lanes {
+			if activation := active(state, lane); activation == "" || activation == activations[lane] {
+				return false
+			}
+		}
+		return true
 	})
 	if !deps.Host.Serving(bluehost.SlotOnAir, id, digest) || !deps.Host.Serving(bluehost.SlotPreview, id, digest) {
 		t.Fatal("fresh hosts not restored from owned cache")

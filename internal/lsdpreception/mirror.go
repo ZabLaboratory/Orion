@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -59,6 +60,31 @@ func GenerationKey(sceneID, version string) string {
 }
 func NewHub(p *Producer, logger *slog.Logger) *Hub {
 	return &Hub{producer: p, logger: logger, generations: map[string]*Mirror{}, lanes: map[string]*Lane{}}
+}
+
+// RecoverNative republishes the current live projections after a receiver loses
+// its volatile state. Lane locking keeps release, role changes and Blue/camera
+// publication ordered with the recovery assignments. No Blue instance is run.
+func (h *Hub) RecoverNative(ctx context.Context) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for _, lane := range h.lanes {
+		if lane.transitioning {
+			return errors.New("NATIVE_RECOVERY_LANE_BUSY")
+		}
+		if lane.active != nil {
+			if err := h.producer.RestoreEmpty(ctx, lane.target, lane.active.document); err != nil {
+				if errors.Is(err, ErrNativeRecoveryConflict) {
+					h.producer.fail(err)
+				}
+				if h.producer.Status().Terminal {
+					return fmt.Errorf("%w: %w", ErrNativeRecoveryStopped, err)
+				}
+				return err
+			}
+		}
+	}
+	return nil
 }
 func (h *Hub) Lane(name string) *Lane {
 	h.mu.Lock()

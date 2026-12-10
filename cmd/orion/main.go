@@ -392,6 +392,7 @@ func run() error {
 			intentWires := lsdp.IntentWires{Preview: previewWire, Antenne: antenneWire, Generation: generationWires}
 			sceneIntent.MirrorFor = lsdp.SceneIntentMirrorFor(intentWires)
 			sceneIntent.WireFlush = nativeFlush
+			sceneIntent.RecoverNative = nativeHub.RecoverNative
 			activateWire := lsdp.SceneIntentActivate(intentWires)
 			sceneIntent.Activate = func(sceneID, version string, slot bluehost.Slot) {
 				if slot == bluehost.SlotPreview {

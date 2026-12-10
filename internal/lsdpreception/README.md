@@ -35,6 +35,17 @@ router memory without increasing native quotas or removing another writer's reco
 `/runtime/host-surface.native_delivery` exposes backlog/reconnect/delivery counts.
 See `docs/runbooks/native-recovery.md` for process-restart limits.
 
+`Hub.RecoverNative` restores current active lane projections when SceneControl
+observes receiver state loss. `Producer.RestoreEmpty` orders these assignments
+with normal delivery and applies the complete document with a null-root CAS.
+An identical existing document confirms a partial recovery; a different document
+is retained and refuses recovery. Dropped lanes stay empty. The controller restores
+its desired/observed selection and existing activation identities after both lane
+assignments succeed, without restarting Blue or replaying authored effects.
+Transport failures retry from that live authority; terminal native delivery still
+requires explicit reconciliation. `TestRealNativeProducers/recover-live-projections`
+checks the actual native assignments, output/metadata retention and writer conflict.
+
 Editable scene resources include `x-solar-authoring` (`solar.authoring/1`):
 the immutable base, content-addressed non-font assets and font digests arrive by LSDP.
 Font bytes remain in the installation/host font bank; scene changes do not resend them.

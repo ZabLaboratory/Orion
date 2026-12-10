@@ -3,6 +3,7 @@ package lsdpreception
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -250,6 +251,44 @@ func TestRealNativeProducers(t *testing.T) {
 	if _, err := manager.Renew(leaseID); err == nil {
 		t.Fatal("expired session revived")
 	}
+	t.Run("recover-live-projections", func(t *testing.T) {
+		beforeProgram, _ := json.Marshal(read("solar/program"))
+		beforePreview, _ := json.Marshal(read("solar/preview"))
+		for _, target := range []string{"solar/program", "solar/preview"} {
+			if err := r.Replace(ctx, target, nil); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := h.RecoverNative(ctx); err != nil {
+			t.Fatal(err)
+		}
+		afterProgram, _ := json.Marshal(read("solar/program"))
+		afterPreview, _ := json.Marshal(read("solar/preview"))
+		if string(beforeProgram) != string(afterProgram) || string(beforePreview) != string(afterPreview) {
+			t.Fatal("recovery lost a live output, projection identity or camera assignment")
+		}
+		program.Drop(sceneID)
+		flush()
+		if err := h.RecoverNative(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if read("solar/program") != nil {
+			t.Fatal("recovery resurrected a retired Program")
+		}
+		// A populated resource may have a newer explicit writer. Refuse recovery
+		// without altering its state or claiming that our old scene is active.
+		concurrent := read("solar/preview").(map[string]any)
+		concurrent["test_extension"] = "new publisher"
+		if err := r.Replace(ctx, "solar/preview", concurrent); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.RecoverNative(ctx); !errors.Is(err, ErrNativeRecoveryConflict) || !p.Status().Terminal {
+			t.Fatal("different native document was accepted as our live projection", err)
+		}
+		if read("solar/preview").(map[string]any)["test_extension"] != "new publisher" {
+			t.Fatal("recovery overwrote a populated resource")
+		}
+	})
 	untouched, _ := os.ReadFile(path)
 	if string(untouched) != string(source) {
 		t.Fatal("source file mutated")

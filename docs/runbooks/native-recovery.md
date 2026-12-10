@@ -33,10 +33,27 @@ Un timeout HTTP/barrière n'annule pas une livraison déjà admise. Observer son
 Host n'est pas un rollback de l'ancienne instance Blue.
 
 Le récepteur est volatile. Tant que son parent Solar est vivant, celui-ci peut
-relancer un enfant aux mêmes ports et reconstruire les ressources depuis les
-derniers snapshots en RAM. La readiness signale la reprise ; les abonnements
-reconnectent. Cette reprise ne restaure pas l'historique de déduplication Rust :
-Orion conserve donc son refus des issues de transaction ambiguës.
+relancer un enfant aux mêmes ports avec les voies de scène à null et le contrôle
+initial vide. L'abonnement SceneControl d'Orion reconnaît la disparition de son
+contrôle. Sous le verrou de sélection, il demande au Hub de republier les
+projections LSML actuelles de Programme et Preview, puis rétablit desired et
+observed avec les mêmes identités d'activation. Les instances Blue, leurs résultats
+de commandes et l'autorité caméra restent en RAM. Leurs effets de démarrage et
+les anciennes commandes commit/inspect/release ne sont pas exécutés à nouveau.
+
+La republication passe par la queue native et une affectation CAS de la racine
+uniquement sur une voie null. Une voie déjà identique confirme une reprise
+partielle ; un autre document est conservé et produit
+NATIVE_RECOVERY_DOCUMENT_CONFLICT, terminal pour la livraison. Le verrou du Hub
+sérialise cette opération avec les publications, changements de rôle et retraits.
+Un Programme retiré reste vide. Une erreur de transport transitoire relance la
+restauration sans attendre un nouveau delta. Un contrôle fourni entre-temps par
+un autre auteur reprend l'autorité et interrompt cette restauration.
+
+Cette reprise ne restaure pas l'historique de déduplication Rust. Une livraison
+déjà terminale ou une issue de transaction ambiguë conserve son refus et demande
+une reprise explicite. La reconnexion des abonnements et la nouvelle sélection
+observée doivent être vérifiées avec les documents des deux voies et leurs images.
 
 Après arrêt du parent et d'Orion, des processus neufs reconstruisent les scènes
 depuis les sources/capsules immuables et la sélection désirée sur disque, sous
@@ -56,3 +73,6 @@ Il ne publie ni valeurs de scène ni credentials et ne doit jamais cibler le dev
 Autres preuves : TestRealNativeTransportRecovery, tests Solar de
 packaging/cycle de vie et preuve CEF complète. Garder distincts le reçu serveur,
 la soumission d'image Solar et la capture physique Pulsar.
+Le sous-test recover-live-projections de TestRealNativeProducers vérifie les
+documents complets après effacement des deux voies, la conservation des sorties
+et des métadonnées, le retrait Programme et le refus d'un document concurrent.
