@@ -13,6 +13,7 @@ import (
 	"github.com/ZabLaboratory/Orion/internal/effects"
 	"github.com/ZabLaboratory/Orion/internal/lsdpreception"
 	"github.com/ZabLaboratory/Orion/internal/runtime"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -39,7 +40,9 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 	if err := json.Unmarshal(source, &original); err != nil {
 		t.Fatal(err)
 	}
-	id, version := original["scene_id"].(string), original["scene_version"].(string)
+	id, sourceVersion := original["scene_id"].(string), original["scene_version"].(string)
+	// The catalog selects an admitted artifact set; Solar fetches the published LSML address.
+	artifactSet := sha256Digest([]byte("scene-control visual proof: admitted artifact set"))
 	program, err := os.ReadFile("testdata/scene-lec-lck.program.json")
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +110,7 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 		return sceneIntentRequest{IntentID: "prepare-catalog", StreamID: "stream-1", Action: action, ResolvedSceneRef: reSign(version), BlueProgram: envelope.BlueProgram, BlueProgramDigest: envelope.BlueProgramDigest, LSMLBundle: envelope.LSMLBundle, LSMLBundleDigest: envelope.LSMLBundleDigest}
 	}
 	for _, action := range []string{"prepare-preview", "take-on-air"} {
-		raw, _ := json.Marshal(makeReq(action, version))
+		raw, _ := json.Marshal(makeReq(action, artifactSet))
 		request := httptest.NewRequest("POST", "/", bytes.NewReader(raw))
 		request.Header = headers.Clone()
 		response := httptest.NewRecorder()
@@ -148,7 +151,7 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 		defaults, _ := control["defaults"].(map[string]any)
 		observed, _ := defaults["observed"].(map[string]any)
 		status, _ := observed[lane].(map[string]any)
-		return status["status"] == "active"
+		return status["status"] == "active" && status["scene_id"] == id && status["scene_version"] == artifactSet
 	}
 	publishPhase := func(phase string) {
 		raw, _ := json.Marshal(map[string]any{"type": "control-proof", "phase": phase})
@@ -159,7 +162,7 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 		response.Body.Close()
 		time.Sleep(1200 * time.Millisecond)
 	}
-	selection := SceneSelection{SceneID: id, Version: version, StreamID: "stream-1"}
+	selection := SceneSelection{SceneID: id, Version: artifactSet, StreamID: "stream-1"}
 	if err = reception.WriteLeaf(ctx, "orion/state", "/scene_control/defaults/desired/program", selection); err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +251,7 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 				t.Fatal(readErr)
 			}
 			doc, _ := state.(map[string]any)
-			if doc["scene_id"] != id || doc["scene_version"] != version {
+			if doc["scene_id"] != id || doc["scene_version"] != sourceVersion || doc["x-orion-artifact-set"] != artifactSet {
 				t.Fatal("command delivered to a different scene")
 			}
 			phase := fmt.Sprintf("%s-command-%d", lane, index)
@@ -263,7 +266,17 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 	}
 	bridge := deps.Bridges.Current(bluehost.SlotOnAir)
 	oldDigest := deps.Host.Digest(bluehost.SlotOnAir)
-	bad := makeReq("take-on-air", "sha256:"+strings.Repeat("f", 64))
+	// Exercise a real prepare failure: this source revision is not published by Canvas.
+	// The bytes and their transport digest still match, so the request reaches Solar.
+	unavailable := maps.Clone(original)
+	unavailable["scene_version"] = sha256Digest([]byte("unpublished LSML revision"))
+	unavailableSource, err := json.Marshal(unavailable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := makeReq("take-on-air", sha256Digest([]byte("candidate artifact set")))
+	bad.LSMLBundle = base64.StdEncoding.EncodeToString(unavailableSource)
+	bad.LSMLBundleDigest = sha256Digest(unavailableSource)
 	bad.IntentID = "failed-stage"
 	bad.IdempotencyKey = "failed-stage"
 	raw, _ := json.Marshal(bad)
@@ -271,7 +284,14 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 	request.Header = headers.Clone()
 	response := httptest.NewRecorder()
 	postSceneIntent(deps)(response, request)
-	if response.Code == 200 || deps.Host.Digest(bluehost.SlotOnAir) != oldDigest || deps.Bridges.Current(bluehost.SlotOnAir) != bridge {
+	var failure sceneIntentResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &failure); err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != http.StatusServiceUnavailable || failure.Reason != "SOLAR_PREPARATION_FAILED" || !strings.Contains(failure.Message, "SOLAR_PRESENTATION_REJECTED") {
+		t.Fatalf("expected rejection of unpublished LSML during Solar prepare: %d %s", response.Code, response.Body.String())
+	}
+	if bridge == nil || deps.Host.Digest(bluehost.SlotOnAir) != oldDigest || deps.Bridges.Current(bluehost.SlotOnAir) != bridge {
 		t.Fatalf("failed source selection displaced active Blue: %s", response.Body.String())
 	}
 	publishPhase("rollback")
