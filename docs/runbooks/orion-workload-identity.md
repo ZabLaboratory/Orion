@@ -86,10 +86,48 @@ The host installs `orion-workload-identity-rotation.timer`, which runs the
 rotation coordinator every two minutes. When less than four minutes remain, the
 coordinator creates a fresh P-256 key, obtains the Auth challenge and
 certificate through the Unix-socket agent, validates the exact SAN, clientAuth
-EKU and key/certificate match, replaces the material, restarts Orion, and
-restores the previous pair if the container does not become healthy. The old
-pair is kept until the health check succeeds. Never log certificate bodies,
-private keys, challenge responses or secret values.
+EKU and key/certificate match, replaces the material, and restores the
+previous pair if the container does not become healthy. The old pair is kept
+until the health check succeeds. Never log certificate bodies, private keys,
+challenge responses or secret values.
+
+## Hot-reload: no restart on rotation (#399, option B)
+
+Since `Anaïs-Recherche-orion-399-hotreload`, Orion reloads the workload
+material in place instead of requiring a restart to pick it up
+(`internal/workload.CertReloader`, wired in `cmd/orion/scene_intent_wiring.go`):
+
+- Every new mTLS handshake re-reads the three files and, when any bytes
+  changed, re-validates the pair (exact SAN, clientAuth EKU, key/certificate
+  match, currently valid — the same checks the coordinator runs before
+  installing) and swaps it in. New handshakes present the new identity;
+  already-established connections are never touched, so a rotation cuts
+  nothing — no 1006, no 1001, no reconnect.
+- The `x-workload-certificate-sha256` header follows the loaded pair, and
+  the workload transport opens one handshake per call (no keep-alive), so
+  the header and the presented peer certificate can never disagree across
+  a rotation.
+- The workload CA pool is reloaded the same way and the server chain is
+  verified against it (the CA is long-lived — valid until Nov 2028 — and
+  re-emitted verbatim, so this is a completeness guard, not the loop).
+- A reload that fails (torn write, mismatched pair — the coordinator
+  replaces the cert file before the key file, so a transient mismatch is
+  part of every rotation) keeps serving the previous identity and logs
+  the rejection; the next handshake retries. Only a boot-time load
+  failure is fatal.
+
+**Coordinator change required (host side, not in this repo):** the
+rotation script must stop restarting Orion. Replace
+`docker_restart_and_wait()` with a wait for the container to stay
+healthy plus a check that Orion serves the new identity — e.g. poll
+`docker logs orion` for `workload identity reloaded … cert_sha256=<new>`
+(or compare the fingerprint in the next workload call's
+`x-workload-certificate-sha256` header against the installed cert) and
+restore the previous pair if the new fingerprint never appears within
+the health timeout. Until that change lands, the restart loop — and
+#399 — survive despite the code: the code removes the NEED for a
+restart, the script removes the restart itself. This change needs
+Bastion clearance (same as any change to the rotation path).
 
 ## Qualification checklist
 
@@ -106,7 +144,10 @@ observable on the target VPS:
 4. Plaintext access to the mTLS sidecar and spoofed identity headers are
    rejected.
 5. Certificate rotation completes before the 600-second TTL and Orion remains
-   healthy across the replacement.
+   healthy across the replacement — with zero restarts and zero dropped
+   connections (hot-reload, #399 option B): the container uptime must not
+   reset across a rotation, and the workload identity log must show
+   `workload identity reloaded` with the new fingerprint.
 
 Until those checks are recorded, this wiring is a dev-VPS deployment step and
 not a production qualification or closure of the related issues.

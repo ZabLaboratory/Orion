@@ -112,6 +112,18 @@ type Client struct {
 	baseURL  string
 	identity Identity
 	http     *http.Client
+	// fingerprint, when set, overrides identity.CertSHA256 per request so
+	// the x-workload-certificate-sha256 header follows a hot-reloaded
+	// identity instead of the boot-time fingerprint (#399, option B).
+	fingerprint func() string
+}
+
+// SetCertificateFingerprintFunc makes the x-workload-certificate-sha256
+// header follow the currently loaded certificate (hot-reload) instead of
+// the boot-time fingerprint baked into identity. When unset, the static
+// identity.CertSHA256 is used.
+func (c *Client) SetCertificateFingerprintFunc(fn func() string) {
+	c.fingerprint = fn
 }
 
 // NewClient builds a Client. httpClient must already be configured with
@@ -128,7 +140,7 @@ func NewClient(baseURL string, identity Identity, httpClient *http.Client) (*Cli
 		return nil, errors.New("workload: identity.San and identity.CertSHA256 are required")
 	}
 	t, ok := httpClient.Transport.(*http.Transport)
-	if !ok || t == nil || t.TLSClientConfig == nil || len(t.TLSClientConfig.Certificates) == 0 {
+	if !ok || t == nil || t.TLSClientConfig == nil || !transportCarriesClientCert(t.TLSClientConfig) {
 		return nil, errors.New("workload: httpClient transport carries no client certificate")
 	}
 	return &Client{
@@ -351,7 +363,11 @@ func (c *Client) post(ctx context.Context, path string, payload any, out any) er
 	// substitute for it. C2 (open, ZabGate side): Gate today gates on
 	// peer IP, not on certificate verification — see AGENT_REPORT.
 	req.Header.Set("x-workload-san", c.identity.San)
-	req.Header.Set("x-workload-certificate-sha256", c.identity.CertSHA256)
+	fingerprint := c.identity.CertSHA256
+	if c.fingerprint != nil {
+		fingerprint = c.fingerprint()
+	}
+	req.Header.Set("x-workload-certificate-sha256", fingerprint)
 
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -414,6 +430,42 @@ func NewMTLSHTTPClient(cert tls.Certificate, roots *x509.CertPool) *http.Client 
 				Certificates: []tls.Certificate{cert},
 				RootCAs:      roots,
 				MinVersion:   tls.VersionTLS13,
+			},
+		},
+	}
+}
+
+// transportCarriesClientCert reports whether a TLS config can present a
+// workload client identity — either a static pair or a reloader callback
+// (#399: a hot-reload transport carries no static Certificates).
+func transportCarriesClientCert(cfg *tls.Config) bool {
+	return len(cfg.Certificates) > 0 || cfg.GetClientCertificate != nil
+}
+
+// NewMTLSHTTPClientWithReloader builds an *http.Client whose transport
+// presents the CURRENTLY loaded workload identity on every new handshake
+// and verifies the ZabGate server chain against the CURRENTLY loaded CA
+// pool (#399, option B: rotation without restart). InsecureSkipVerify is
+// set ONLY because VerifyPeerCertificate replaces Go's built-in server
+// verification with the same x509 verification against the reloaded
+// roots — never set one without the other (see CertReloader).
+//
+// Keep-alives are disabled on purpose: the x-workload-certificate-sha256
+// header is computed per request from the currently loaded pair, while a
+// reused connection still presents the pair it handshook with. After a
+// rotation that would put header B on a connection that presented A — a
+// mismatch Gate is expected to cross-check. One handshake per workload
+// call (mint/proxy/reconcile are infrequent, one per scene intent) keeps
+// header and peer certificate identical on every request.
+func NewMTLSHTTPClientWithReloader(r *CertReloader) *http.Client {
+	return &http.Client{
+		Transport: &http.Transport{
+			DisableKeepAlives: true,
+			TLSClientConfig: &tls.Config{
+				GetClientCertificate:  r.GetClientCertificate,
+				VerifyPeerCertificate: r.VerifyPeerCertificate,
+				InsecureSkipVerify:    true, // verification lives in VerifyPeerCertificate
+				MinVersion:            tls.VersionTLS13,
 			},
 		},
 	}

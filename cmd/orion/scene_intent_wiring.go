@@ -2,8 +2,6 @@ package main
 
 import (
 	"crypto/ed25519"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -63,27 +61,31 @@ func wireSceneIntent(cfg config.Config, logger *slog.Logger, effectDeps bluehost
 
 	var wc api.WorkloadPortal
 	if !embeddedLocal {
-		cert, err := tls.LoadX509KeyPair(cfg.WorkloadClientCertPath, cfg.WorkloadClientKeyPath)
+		// #399, option B: the workload identity is hot-reloaded, not
+		// loaded once at boot. The rotation coordinator replaces the
+		// material on disk every ~10 min; the reloader serves the new
+		// pair (and CA) on the next handshake, so no restart is needed
+		// and live WebSocket connections are never cut. Boot still fails
+		// closed if the material is unreadable or invalid.
+		serverName, err := workload.ServerNameFromURL(cfg.WorkloadZabGateURL)
+		if err != nil {
+			return nil, fmt.Errorf("scene-intent: %w", err)
+		}
+		reloader, err := workload.NewCertReloader(
+			cfg.WorkloadClientCertPath, cfg.WorkloadClientKeyPath, cfg.WorkloadCAPath,
+			cfg.WorkloadSAN, serverName, logger)
 		if err != nil {
 			return nil, fmt.Errorf("scene-intent: load workload mTLS keypair: %w", err)
 		}
-		caPEM, err := os.ReadFile(cfg.WorkloadCAPath)
-		if err != nil {
-			return nil, fmt.Errorf("scene-intent: read workload CA: %w", err)
-		}
-		roots := x509.NewCertPool()
-		if !roots.AppendCertsFromPEM(caPEM) {
-			return nil, fmt.Errorf("scene-intent: workload CA file carries no usable certificate")
-		}
-		httpClient := workload.NewMTLSHTTPClient(cert, roots)
-		identity := workload.Identity{San: cfg.WorkloadSAN}
-		if len(cert.Certificate) > 0 {
-			identity.CertSHA256 = workload.FingerprintCert(cert.Certificate[0])
-		}
+		httpClient := workload.NewMTLSHTTPClientWithReloader(reloader)
+		identity := workload.Identity{San: cfg.WorkloadSAN, CertSHA256: reloader.Fingerprint()}
 		client, err := workload.NewClient(cfg.WorkloadZabGateURL, identity, httpClient)
 		if err != nil {
 			return nil, fmt.Errorf("scene-intent: build workload client: %w", err)
 		}
+		// The fingerprint header must follow rotations, or Gate's
+		// cross-check would see a stale fingerprint after a reload.
+		client.SetCertificateFingerprintFunc(reloader.Fingerprint)
 		wc = client
 	} else if cfg.CanvasTrustPath == "" || cfg.OwnerID == "" || cfg.TenantID == "" {
 		return nil, fmt.Errorf("scene-intent: embedded-local requires ORION_CANVAS_TRUST_PATH, ORION_OWNER_ID, and ORION_TENANT_ID")

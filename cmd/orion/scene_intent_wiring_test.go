@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"log/slog"
 	"math/big"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
@@ -19,6 +20,12 @@ import (
 	"github.com/ZabLaboratory/Orion/internal/config"
 	"github.com/ZabLaboratory/Orion/internal/effects"
 )
+
+// testWorkloadSAN is the SPIFFE identity the fixture certificate carries
+// — the same value the tests configure as ORION_WORKLOAD_SAN. Production
+// material always carries its SAN (the rotation coordinator validates it
+// before installing); the reloader rejects a pair without it (#399).
+const testWorkloadSAN = "spiffe://zab/workload/orion/dev/instance-1"
 
 // writeSelfSignedCert generates a throwaway Ed25519 leaf cert + key,
 // PEM-encodes both, and writes them beside a CA file containing the same
@@ -31,6 +38,10 @@ func writeSelfSignedCert(t *testing.T, dir string) (certPath, keyPath, caPath st
 	if err != nil {
 		t.Fatal(err)
 	}
+	san, err := url.Parse(testWorkloadSAN)
+	if err != nil {
+		t.Fatal(err)
+	}
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
 		Subject:      pkix.Name{CommonName: "orion-workload-test"},
@@ -38,6 +49,7 @@ func writeSelfSignedCert(t *testing.T, dir string) (certPath, keyPath, caPath st
 		NotAfter:     time.Now().Add(time.Hour),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+		URIs:         []*url.URL{san},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, pub, priv)
 	if err != nil {
@@ -116,7 +128,7 @@ func TestWireSceneIntent_FullyConfigured(t *testing.T) {
 		WorkloadClientCertPath: certPath,
 		WorkloadClientKeyPath:  keyPath,
 		WorkloadCAPath:         caPath,
-		WorkloadSAN:            "spiffe://zab/workload/orion/dev/instance-1",
+		WorkloadSAN:            testWorkloadSAN,
 		CanvasTrustPath:        trustPath,
 		CanvasLocatorPrefix:    "scenes/",
 		OwnerID:                "owner-1",
@@ -189,7 +201,7 @@ func TestWireSceneIntent_MissingOwnerTenantFailsClosed(t *testing.T) {
 		WorkloadClientCertPath: certPath,
 		WorkloadClientKeyPath:  keyPath,
 		WorkloadCAPath:         caPath,
-		WorkloadSAN:            "spiffe://zab/workload/orion/dev/instance-1",
+		WorkloadSAN:            testWorkloadSAN,
 		CanvasTrustPath:        trustPath,
 	}
 
