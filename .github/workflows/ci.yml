@@ -40,6 +40,13 @@ jobs:
       GOCACHE: /tmp/orion-go-build-${{ github.run_id }}-${{ github.job }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          # The version gate checks tag v$VERSION exists; tags are not
+          # fetched by default (fetch-depth 1), so fetch them explicitly.
+          fetch-tags: true
+      - name: version-gate (PRD-P0-3)
+        # No Go toolchain needed: VERSION vs README vs CHANGELOG vs tag.
+        run: bash scripts/check-version.sh
       - uses: actions/setup-go@v6
         with:
           # Pin the patch instead of a wildcard. govulncheck found reachable
@@ -556,7 +563,7 @@ jobs:
       - name: run
         # This runner builds with a cold, job-scoped Go cache while the other
         # Orion gates execute concurrently. The previous five-minute bound
-        # expired without any lint finding on the v2.0.2 release candidate.
+        # expired without any lint finding on the v2.0.3 release candidate.
         run: golangci-lint run --timeout=15m
 
   secret-scan:

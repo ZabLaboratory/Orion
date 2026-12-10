@@ -29,6 +29,16 @@ func (s *Server) serveLSDP(w http.ResponseWriter, r *http.Request) {
 		s.logger.Warn("ws accept failed", "err", err)
 		return
 	}
+	// Track the live connection so CloseAll (#399 drain) can reach it.
+	// Unregistered when this handler returns, whatever the exit path.
+	s.connsMu.Lock()
+	s.conns[c] = struct{}{}
+	s.connsMu.Unlock()
+	defer func() {
+		s.connsMu.Lock()
+		delete(s.conns, c)
+		s.connsMu.Unlock()
+	}()
 	negotiated := c.Subprotocol()
 	if negotiated != protocol.SubProtocolV1_1 && negotiated != protocol.SubProtocol {
 		_ = c.Close(websocket.StatusPolicyViolation, "lsdp.v1 or lsdp.v1.1 subprotocol required")

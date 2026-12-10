@@ -29,3 +29,15 @@ re-applied and this note updated. Do NOT resync by blind copy while this
 note stands — the diff against upstream is the 1.2 delta, and losing it
 silently reverts the validator to 1.0. The merge of this branch is blocked
 until Mathias confirms D-6/D-7/D-10/D-16 and D-9 (see ADR 020).
+
+## Orion-local divergence (2026-12-10, branch `Anaïs-Recherche-orion-399-drain`)
+
+The vendored `server` package carries one more Orion-local addition:
+connection tracking + `Server.CloseAll` (`server.go`, `ws_handler.go`) —
+the drain half of a graceful shutdown for Orion #399. Without it, a
+process restart cuts every live LSDP WebSocket with no Close frame
+(observed EOF / 1006). `CloseAll` sends `StatusGoingAway` (1001) to
+every live connection before `http.Server.Shutdown`. Same resync rule
+as above: on the next resync from upstream, either upstream has an
+equivalent drain (drop the local copy) or re-apply it and update this
+note. Do NOT resync by blind copy while this note stands.

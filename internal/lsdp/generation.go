@@ -104,6 +104,23 @@ func (g *GenerationWires) SetActive(sceneID, version string) {
 	}
 }
 
+// Close drains every generation wire for shutdown (Orion #399): a WS
+// Close frame (1001 GoingAway) to each live subscriber, before the
+// owning http.Server is shut down. Evicted wires are already forgotten
+// (their handlers still hold the *Wire, so their subscribers are
+// drained through the evicted entry too).
+func (g *GenerationWires) Close() {
+	g.mu.Lock()
+	wires := make([]*Wire, 0, len(g.wires))
+	for _, entry := range g.wires {
+		wires = append(wires, entry.wire)
+	}
+	g.mu.Unlock()
+	for _, w := range wires {
+		w.Close()
+	}
+}
+
 // Handler resolves an exact immutable generation and delegates to that wire's
 // own authenticated LSDP server. Missing identity never falls back to a role.
 func (g *GenerationWires) Handler() http.Handler {

@@ -1,7 +1,8 @@
 # Orion — contexte (CLAUDE.md)
 
 > Mergé le 2026-12-08 (docs-rework). Dernière vérification des faits :
-> 2026-12-08. Version documentée : 2.0.3 (dérive connue, commits en 2.0.1/2.0.2).
+> 2026-12-08. Version documentée : 2.0.3 (fichier `VERSION`, tag `v2.0.3` et
+> `CHANGELOG.md` alignés ; vérifié par `scripts/check-version.sh`).
 
 Orion est un runtime Go local lancé par l'hôte applicatif. Il admet les
 capsules ZabCanvas signées, prépare les programmes Blue validés et publie

@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/ZabLaboratory/Orion/internal/adapters"
@@ -595,6 +596,17 @@ func run() error {
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	// Drain the live WebSocket surfaces BEFORE http.Server.Shutdown
+	// (Orion #399): Shutdown never touches hijacked WS connections, so
+	// without this step the process exit cuts every live subscriber with
+	// no Close frame (observed EOF / 1006). CloseAll sends 1001
+	// GoingAway; subscribers resync via snapshot / since_sequence on
+	// reconnect. The LSDP/1.1 kit wires (lsdp.Wire / GenerationWires)
+	// expose the same Close() for the dual-mode wiring; they are nil in
+	// the current embedded-local boot (LSDPHandler nil) and therefore
+	// have nothing to drain here.
+	wsServer.CloseAll(websocket.StatusGoingAway, "orion shutting down")
+	logger.Info("websocket drain sent")
 	if err := publicSrv.Shutdown(shutdownCtx); err != nil {
 		logger.Error("public shutdown error", "err", err)
 	}

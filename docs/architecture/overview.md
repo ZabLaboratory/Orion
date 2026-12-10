@@ -1,8 +1,8 @@
 # Orion — architecture (2.0.3)
 
 > **Statut du document — dernière vérification : 2026-12-08.**
-> Version documentée **2.0.3** ; commits visibles en 2.0.1/2.0.2 — dérive à
-> aligner sur le fichier `VERSION` avant toute release. Dernier commit
+> Version documentée **2.0.3** (fichier `VERSION`, tag `v2.0.3` et section
+> `CHANGELOG.md` alignés ; vérifié par `scripts/check-version.sh`). Dernier commit
 > 2026-10-19 (#469). 21 issues ouvertes, dont 2 incidents de production
 > (#399, #398, ouverts depuis le 2026-08-17).
 

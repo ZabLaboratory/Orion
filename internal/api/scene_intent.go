@@ -288,6 +288,19 @@ func postSceneIntent(deps SceneIntentDeps) http.HandlerFunc {
 			return
 		}
 
+		// #398 defense-in-depth: `target` was decoded but never read — the
+		// slot came from `action` alone, so a contradictory intent
+		// (prepare-preview + target=on-air, or take-on-air + target=preview)
+		// was silently accepted and routed by action. Reject the two
+		// directly contradictory pairs. An absent `target` stays accepted
+		// (legacy senders), and any other value stays ignored as before —
+		// only the exact preview/on-air confusion is fail-closed here.
+		if (req.Target == string(bluehost.SlotOnAir) && action == attestation.ActionPreparePreview) ||
+			(req.Target == string(bluehost.SlotPreview) && action == attestation.ActionTakeOnAir) {
+			writeJSON(w, http.StatusBadRequest, sceneIntentResponse{Status: "rejected", IntentID: req.IntentID, Reason: "TARGET_ACTION_MISMATCH"})
+			return
+		}
+
 		principal := authSource.FromHeaders(r.Header).UserID
 
 		claims, err := attestation.Verify(req.ResolvedSceneRef, deps.Trust, attestation.Options{
