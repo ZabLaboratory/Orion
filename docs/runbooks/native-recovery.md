@@ -36,13 +36,14 @@ Le récepteur est volatile. Tant que son parent Solar est vivant, celui-ci peut
 relancer un enfant aux mêmes ports avec les voies de scène à null et le contrôle
 initial vide. L'abonnement SceneControl d'Orion reconnaît la disparition de son
 contrôle. Sous le verrou de sélection, il demande au Hub de republier les
-projections LSML actuelles de Programme et Preview, puis rétablit desired et
+projections LSML actuelles de Programme et Preview ainsi que les générations
+encore détenues par les bridges de production, puis rétablit desired et
 observed avec les mêmes identités d'activation. Les instances Blue, leurs résultats
 de commandes et l'autorité caméra restent en RAM. Leurs effets de démarrage et
 les anciennes commandes commit/inspect/release ne sont pas exécutés à nouveau.
 
 La republication passe par la queue native et une affectation CAS de la racine
-uniquement sur une voie null. Une voie déjà identique confirme une reprise
+uniquement sur une voie null ou une entrée de génération absente. Une voie déjà identique confirme une reprise
 partielle ; un autre document est conservé et produit
 NATIVE_RECOVERY_DOCUMENT_CONFLICT, terminal pour la livraison. Le verrou du Hub
 sérialise cette opération avec les publications, changements de rôle et retraits.
@@ -74,5 +75,6 @@ Autres preuves : TestRealNativeTransportRecovery, tests Solar de
 packaging/cycle de vie et preuve CEF complète. Garder distincts le reçu serveur,
 la soumission d'image Solar et la capture physique Pulsar.
 Le sous-test recover-live-projections de TestRealNativeProducers vérifie les
-documents complets après effacement des deux voies, la conservation des sorties
-et des métadonnées, le retrait Programme et le refus d'un document concurrent.
+documents complets après effacement des deux voies et des générations, la
+conservation des sorties et des métadonnées, la publication suivante sur voie et
+génération, le retrait Programme et le refus d'un document concurrent.

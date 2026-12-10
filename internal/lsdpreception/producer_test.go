@@ -254,18 +254,34 @@ func TestRealNativeProducers(t *testing.T) {
 	t.Run("recover-live-projections", func(t *testing.T) {
 		beforeProgram, _ := json.Marshal(read("solar/program"))
 		beforePreview, _ := json.Marshal(read("solar/preview"))
+		beforeGenerations, _ := json.Marshal(read("solar/generations"))
 		for _, target := range []string{"solar/program", "solar/preview"} {
 			if err := r.Replace(ctx, target, nil); err != nil {
 				t.Fatal(err)
 			}
+		}
+		if err := r.Replace(ctx, "solar/generations", map[string]any{}); err != nil {
+			t.Fatal(err)
 		}
 		if err := h.RecoverNative(ctx); err != nil {
 			t.Fatal(err)
 		}
 		afterProgram, _ := json.Marshal(read("solar/program"))
 		afterPreview, _ := json.Marshal(read("solar/preview"))
-		if string(beforeProgram) != string(afterProgram) || string(beforePreview) != string(afterPreview) {
+		afterGenerations, _ := json.Marshal(read("solar/generations"))
+		if string(beforeProgram) != string(afterProgram) || string(beforePreview) != string(afterPreview) || string(beforeGenerations) != string(afterGenerations) {
 			t.Fatal("recovery lost a live output, projection identity or camera assignment")
+		}
+		// Reconfirming an already applied recovery preserves the writer lease.
+		if err := h.RecoverNative(ctx); err != nil {
+			t.Fatal(err)
+		}
+		recoveredDelta := &protocol.Delta{Patches: []protocol.Patch{{Path: pathKey, Value: json.RawMessage(`"after recovery"`)}}}
+		live.Forward(recoveredDelta)
+		air.Forward(recoveredDelta)
+		flush()
+		if read("solar/program").(map[string]any)["defaults"].(map[string]any)[pathKey] != "after recovery" || read("solar/generations").(map[string]any)[key].(map[string]any)["defaults"].(map[string]any)[pathKey] != "after recovery" {
+			t.Fatal("next delta did not reach both the recovered lane and its generation")
 		}
 		program.Drop(sceneID)
 		flush()

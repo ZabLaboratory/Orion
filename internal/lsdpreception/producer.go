@@ -53,11 +53,12 @@ type producerClient interface {
 	Close() error
 }
 type delivery struct {
-	target       string
-	document     any
-	operations   []map[string]any
-	barrier      chan error
-	restoreEmpty bool
+	target        string
+	document      any
+	operations    []map[string]any
+	barrier       chan error
+	restoreAbsent bool
+	restoreKey    string
 }
 
 func NewProducer(parent context.Context, reception *Reception) *Producer {
@@ -206,9 +207,10 @@ func (p *Producer) Flush(ctx context.Context) error {
 	}
 }
 
-// RestoreEmpty serializes recovery with normal publication. A populated scene
-// belongs to its current writer and is never replaced by recovery.
-func (p *Producer) RestoreEmpty(ctx context.Context, target string, document any) error {
+// RestoreAbsent serializes recovery with normal publication. An empty key selects
+// the whole resource; other keys select entries in a generation map. Existing
+// values must exactly match their live owner and are never overwritten.
+func (p *Producer) RestoreAbsent(ctx context.Context, target, key string, document any) error {
 	data, err := json.Marshal(document)
 	if err != nil {
 		return err
@@ -219,7 +221,7 @@ func (p *Producer) RestoreEmpty(ctx context.Context, target string, document any
 		return ctx.Err()
 	case <-p.done:
 		return errors.New("NATIVE_LSDP_STOPPED")
-	case p.queue <- delivery{target: target, document: json.RawMessage(data), barrier: result, restoreEmpty: true}:
+	case p.queue <- delivery{target: target, document: json.RawMessage(data), barrier: result, restoreAbsent: true, restoreKey: key}:
 	}
 	select {
 	case <-ctx.Done():
@@ -251,7 +253,7 @@ func (p *Producer) run() {
 		case <-p.ctx.Done():
 			return
 		case job := <-p.queue:
-			if job.restoreEmpty {
+			if job.restoreAbsent {
 				err := p.Error()
 				if err == nil {
 					var wanted any
@@ -259,10 +261,19 @@ func (p *Producer) run() {
 					ctx, cancel := context.WithTimeout(p.ctx, 5*time.Second)
 					if err == nil {
 						err = p.reception.WriteLeavesFromState(ctx, job.target, func(before any) ([]any, error) {
-							if before == nil {
-								return []any{map[string]any{"op": "replace", "path": "", "value": wanted}}, nil
+							current, path := before, ""
+							if job.restoreKey != "" {
+								container, ok := before.(map[string]any)
+								if !ok {
+									return nil, ErrNativeRecoveryConflict
+								}
+								current = container[job.restoreKey]
+								path = "/" + pointer(job.restoreKey)
 							}
-							if treeHash(before) != treeHash(wanted) {
+							if current == nil {
+								return []any{map[string]any{"op": "add", "path": path, "value": wanted}}, nil
+							}
+							if treeHash(current) != treeHash(wanted) {
 								return nil, ErrNativeRecoveryConflict
 							}
 							return nil, nil

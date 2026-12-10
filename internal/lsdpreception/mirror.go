@@ -68,18 +68,29 @@ func NewHub(p *Producer, logger *slog.Logger) *Hub {
 func (h *Hub) RecoverNative(ctx context.Context) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	restore := func(target, key string, document map[string]any) error {
+		err := h.producer.RestoreAbsent(ctx, target, key, document)
+		if errors.Is(err, ErrNativeRecoveryConflict) {
+			h.producer.fail(err)
+		}
+		if err != nil && h.producer.Status().Terminal {
+			return fmt.Errorf("%w: %w", ErrNativeRecoveryStopped, err)
+		}
+		return err
+	}
+	// The production bridge fans out to its active lane and retained generation.
+	// Restore those exact writer leases before accepting another projected delta.
+	for key, generation := range h.generations {
+		if err := restore("solar/generations", key, generation.document); err != nil {
+			return err
+		}
+	}
 	for _, lane := range h.lanes {
 		if lane.transitioning {
 			return errors.New("NATIVE_RECOVERY_LANE_BUSY")
 		}
 		if lane.active != nil {
-			if err := h.producer.RestoreEmpty(ctx, lane.target, lane.active.document); err != nil {
-				if errors.Is(err, ErrNativeRecoveryConflict) {
-					h.producer.fail(err)
-				}
-				if h.producer.Status().Terminal {
-					return fmt.Errorf("%w: %w", ErrNativeRecoveryStopped, err)
-				}
+			if err := restore(lane.target, "", lane.active.document); err != nil {
 				return err
 			}
 		}
