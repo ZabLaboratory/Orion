@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1.7
 
 # ---- build stage ----------------------------------------------------------
-# Digest verified against the registry on 2026-08-14. Update only through a
+# Digest verified against the registry on 2026-12-10. Update only through a
 # reviewed toolchain change so the local runtime compiler cannot drift by tag.
-FROM golang:1.26-alpine@sha256:70b46548e42db77e0966aaf3619fd068734dc6c77584d526b91126504fd95816 AS build
+FROM golang:1.26.12-alpine@sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674 AS build
 
 # The private Blue module is fetched through Git over HTTPS. The official
 # Alpine Go image does not include Git, so install only the client and CA
@@ -50,7 +50,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build \
 # C3): Orion holds no database and no migrations/ directory anymore.
 
 # ---- runtime stage --------------------------------------------------------
-# Digest verified against the registry on 2026-08-14. The runtime base is
+# Digest verified against the registry on 2026-12-10. The runtime base is
 # pinned independently from the Go build image.
 FROM gcr.io/distroless/static:nonroot@sha256:f7f8f729987ad0fdf6b05eeeae94b26e6a0f613bdf46feea7fc40f7bd72953e6
 
@@ -66,8 +66,8 @@ ARG ORION_GIT_SOURCE=https://github.com/ZabLaboratory/Orion
 ARG ORION_GO_VERSION=unknown
 LABEL org.opencontainers.image.revision="${ORION_GIT_REVISION}"
 LABEL org.opencontainers.image.source="${ORION_GIT_SOURCE}"
-LABEL org.opencontainers.image.build.base.name="golang:1.26-alpine"
-LABEL org.opencontainers.image.build.base.digest="sha256:70b46548e42db77e0966aaf3619fd068734dc6c77584d526b91126504fd95816"
+LABEL org.opencontainers.image.build.base.name="golang:1.26.12-alpine"
+LABEL org.opencontainers.image.build.base.digest="sha256:e48d0fb2a2d1aa6959b08cc4424ac6ec0f166af3812b6beec13b56dfc401c674"
 LABEL org.opencontainers.image.base.name="gcr.io/distroless/static:nonroot"
 LABEL org.opencontainers.image.base.digest="sha256:f7f8f729987ad0fdf6b05eeeae94b26e6a0f613bdf46feea7fc40f7bd72953e6"
 LABEL org.opencontainers.image.build.go-version="${ORION_GO_VERSION}"
