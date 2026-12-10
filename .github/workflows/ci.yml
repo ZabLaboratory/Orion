@@ -12,29 +12,18 @@ concurrency:
   cancel-in-progress: true
 
 # ---------------------------------------------------------------------------
-# Go jobs require the private Blue module and run on the restricted Orion
-# pool. The source-only scan runs on a GitHub-hosted runner.
-# No Docker daemon in the runner:
-#   - the `e2e` job uses PostgreSQL natively (no `services: postgres`
-#     container is possible without a Docker socket). It is idempotent +
-#     privilege-aware: it skips apt entirely when PG is already provisioned
-#     on the runner image, and only installs (with a lock-retry) on a fresh
-#     runner — so it stays green whatever the ephemeral runner's state,
-#   - the old `docker-build` smoke job is dropped; local artifact checks cover
-#     Dockerfile validity when an image is built for development,
-#   - trufflehog runs as the native binary (the docker action exits 125).
-# setup-go downloads the toolchain on the runner. CI is validation-only; Orion
-# is launched as a local Prism runtime and this workflow never deploys it.
+# Internal PRs use disposable GitHub-hosted runners. Eight Go jobs need a
+# read-only Blue App token during dependency fetch. Keep these jobs restricted
+# to same-repository PRs, and keep private modules out of Actions caches.
+# The workflow validates Orion and has no deployment step.
 # ---------------------------------------------------------------------------
 
 jobs:
   build:
     name: build-test
-    runs-on: [self-hosted, vps-ovh, zab-orion]
+    runs-on: ubuntu-24.04
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    # The org pool runs jobs concurrently in one host container. Keep Go's
-    # module/build caches job-scoped so one job cannot delete or reuse another
-    # job's Blue VCS checkout while its App token is being rotated.
+    # Keep the module and build caches local to this job.
     env:
       GOMODCACHE: /tmp/orion-go-mod-${{ github.run_id }}-${{ github.job }}
       GOCACHE: /tmp/orion-go-build-${{ github.run_id }}-${{ github.job }}
@@ -53,16 +42,7 @@ jobs:
           # net/http and crypto/tls vulnerabilities with Go 1.26.6; the
           # upstream fixes are in Go 1.26.9 (released 2026-10-08).
           go-version: "1.26.9"
-          # cache disabled on purpose (all 8 Go jobs). The setup-go cache
-          # never helps on this self-hosted pool: runners are EPHEMERAL so
-          # the on-disk Go cache never survives, and the GitHub Actions cache
-          # service is remote+slow from the VPS — observed 100% restore miss
-          # ("Cache is not found") and ~7/8 save failures ("Unable to reserve
-          # cache, another job may be creating this cache") because 8 parallel
-          # jobs race the same key. The save step tarred ~1.1 GB (GOMODCACHE +
-          # GOCACHE) and uploaded at ~0.6 MB/s, hanging the job 30+ min for
-          # zero benefit. With cache off, `go` re-fetches from the module
-          # proxy in seconds. Re-enable only behind a fast local cache backend.
+          # Build and module caches can contain the private Blue module.
           cache: false
       # go.mod pulls github.com/ZabLaboratory/Blue/runtime/go, a private
       # cross-repo module (issue #331). `go mod download` needs a scoped
@@ -88,32 +68,11 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.blue-read-app-token.outputs.token }}
         run: |
-          # Jobs of the same run execute CONCURRENTLY on this shared,
-          # non-containerized self-hosted runner (confirmed by overlapping
-          # job start/end timestamps) — `git config --global` mutates a
-          # single ~/.gitconfig shared across all of them. Job A's cleanup
-          # `--unset` at its own end could race and strip job B's insteadOf
-          # mid-fetch, producing an intermittent "Invalid username or token"
-          # with no stale-cache involved. Scope the config to this job only.
           export GIT_CONFIG_GLOBAL="$RUNNER_TEMP/gitconfig-blue-read-$GITHUB_JOB"
+          umask 077
+          trap 'rm -f "$GIT_CONFIG_GLOBAL"' EXIT
           git config --global url."https://x-access-token:${GH_TOKEN}@github.com/ZabLaboratory/".insteadOf "https://github.com/ZabLaboratory/"
           export GOPRIVATE=github.com/ZabLaboratory/*
-          # The self-hosted runner container is reused across jobs of the
-          # same workflow run: the Go module VCS cache can hold a bare repo
-          # for ZabLaboratory/Blue created under a PREVIOUS job's App token,
-          # already auto-revoked at that job's end (`skip-token-revoke:
-          # false`). Reusing it here fails with "Invalid username or token"
-          # even though THIS job's token is fresh and valid. A first fix
-          # tried matching `git remote get-url origin` per cache/vcs/<hash>
-          # dir and deleting only the Blue one — it never fired: `go mod`'s
-          # internal git codehost bare repos don't carry a remote named
-          # `origin` (confirmed: purge loop ran, same poisoned hash dir
-          # survived, same failure). Unconditional wipe instead: cheap (only
-          # Blue is fetched via direct VCS/insteadOf; every other module goes
-          # through GOPROXY's separate `cache/download` mechanism, untouched
-          # by this).
-          rm -rf "$(go env GOMODCACHE)/cache/download/github.com/!zab!laboratory"
-          rm -rf "$(go env GOMODCACHE)/cache/vcs"
           go mod download
           go mod tidy
           git diff --exit-code -- go.mod go.sum
@@ -129,7 +88,7 @@ jobs:
 
   e2e:
     name: e2e (Postgres)
-    runs-on: [self-hosted, vps-ovh, zab-orion]
+    runs-on: ubuntu-24.04
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     needs: build
     env:
@@ -305,12 +264,10 @@ jobs:
           GH_TOKEN: ${{ steps.blue-read-app-token.outputs.token }}
         run: |
           export GIT_CONFIG_GLOBAL="$RUNNER_TEMP/gitconfig-blue-read-$GITHUB_JOB"
+          umask 077
+          trap 'rm -f "$GIT_CONFIG_GLOBAL"' EXIT
           git config --global url."https://x-access-token:${GH_TOKEN}@github.com/ZabLaboratory/".insteadOf "https://github.com/ZabLaboratory/"
           export GOPRIVATE=github.com/ZabLaboratory/*
-          # See build-test's fetch step: runner container is reused across
-          # jobs, purge any stale Blue VCS clone carrying a revoked token.
-          rm -rf "$(go env GOMODCACHE)/cache/download/github.com/!zab!laboratory"
-          rm -rf "$(go env GOMODCACHE)/cache/vcs"
           go mod download
           rm -f "$GIT_CONFIG_GLOBAL"
       # Whole tests/e2e tree: the Probe-authored API contract tests
@@ -322,7 +279,7 @@ jobs:
     # 20 k-node performance regression gate (issue #80, ADR 003 §3.1.5).
     # HARD-FAILS if cold-start > 2 s or single-input→delta p95 > 50 ms.
     name: perf-20k gate
-    runs-on: [self-hosted, vps-ovh, zab-orion]
+    runs-on: ubuntu-24.04
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     env:
       GOMODCACHE: /tmp/orion-go-mod-${{ github.run_id }}-${{ github.job }}
@@ -346,12 +303,10 @@ jobs:
           GH_TOKEN: ${{ steps.blue-read-app-token.outputs.token }}
         run: |
           export GIT_CONFIG_GLOBAL="$RUNNER_TEMP/gitconfig-blue-read-$GITHUB_JOB"
+          umask 077
+          trap 'rm -f "$GIT_CONFIG_GLOBAL"' EXIT
           git config --global url."https://x-access-token:${GH_TOKEN}@github.com/ZabLaboratory/".insteadOf "https://github.com/ZabLaboratory/"
           export GOPRIVATE=github.com/ZabLaboratory/*
-          # See build-test's fetch step: runner container is reused across
-          # jobs, purge any stale Blue VCS clone carrying a revoked token.
-          rm -rf "$(go env GOMODCACHE)/cache/download/github.com/!zab!laboratory"
-          rm -rf "$(go env GOMODCACHE)/cache/vcs"
           go mod download
           rm -f "$GIT_CONFIG_GLOBAL"
       - name: run 20k benchmark gate
@@ -363,7 +318,7 @@ jobs:
     # allowlist grows, the id→executor classification drifts, or any served
     # executor fails through the real engine.
     name: conformance-matrix gate
-    runs-on: [self-hosted, vps-ovh, zab-orion]
+    runs-on: ubuntu-24.04
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     env:
       GOMODCACHE: /tmp/orion-go-mod-${{ github.run_id }}-${{ github.job }}
@@ -387,12 +342,10 @@ jobs:
           GH_TOKEN: ${{ steps.blue-read-app-token.outputs.token }}
         run: |
           export GIT_CONFIG_GLOBAL="$RUNNER_TEMP/gitconfig-blue-read-$GITHUB_JOB"
+          umask 077
+          trap 'rm -f "$GIT_CONFIG_GLOBAL"' EXIT
           git config --global url."https://x-access-token:${GH_TOKEN}@github.com/ZabLaboratory/".insteadOf "https://github.com/ZabLaboratory/"
           export GOPRIVATE=github.com/ZabLaboratory/*
-          # See build-test's fetch step: runner container is reused across
-          # jobs, purge any stale Blue VCS clone carrying a revoked token.
-          rm -rf "$(go env GOMODCACHE)/cache/download/github.com/!zab!laboratory"
-          rm -rf "$(go env GOMODCACHE)/cache/vcs"
           go mod download
           rm -f "$GIT_CONFIG_GLOBAL"
       - name: structural matrix + ratchet + registry cross-check
@@ -405,7 +358,7 @@ jobs:
     # runtime hardcodes for a served node is absent from that node's Blue seed
     # signature, or a seed EXEC pin is dropped by the runtime.
     name: exec-port-parity gate
-    runs-on: [self-hosted, vps-ovh, zab-orion]
+    runs-on: ubuntu-24.04
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     env:
       GOMODCACHE: /tmp/orion-go-mod-${{ github.run_id }}-${{ github.job }}
@@ -429,12 +382,10 @@ jobs:
           GH_TOKEN: ${{ steps.blue-read-app-token.outputs.token }}
         run: |
           export GIT_CONFIG_GLOBAL="$RUNNER_TEMP/gitconfig-blue-read-$GITHUB_JOB"
+          umask 077
+          trap 'rm -f "$GIT_CONFIG_GLOBAL"' EXIT
           git config --global url."https://x-access-token:${GH_TOKEN}@github.com/ZabLaboratory/".insteadOf "https://github.com/ZabLaboratory/"
           export GOPRIVATE=github.com/ZabLaboratory/*
-          # See build-test's fetch step: runner container is reused across
-          # jobs, purge any stale Blue VCS clone carrying a revoked token.
-          rm -rf "$(go env GOMODCACHE)/cache/download/github.com/!zab!laboratory"
-          rm -rf "$(go env GOMODCACHE)/cache/vcs"
           go mod download
           rm -f "$GIT_CONFIG_GLOBAL"
       - name: seed-vs-runtime port/config parity
@@ -444,7 +395,7 @@ jobs:
 
   staticcheck:
     name: staticcheck
-    runs-on: [self-hosted, vps-ovh, zab-orion]
+    runs-on: ubuntu-24.04
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     env:
       GOMODCACHE: /tmp/orion-go-mod-${{ github.run_id }}-${{ github.job }}
@@ -468,12 +419,10 @@ jobs:
           GH_TOKEN: ${{ steps.blue-read-app-token.outputs.token }}
         run: |
           export GIT_CONFIG_GLOBAL="$RUNNER_TEMP/gitconfig-blue-read-$GITHUB_JOB"
+          umask 077
+          trap 'rm -f "$GIT_CONFIG_GLOBAL"' EXIT
           git config --global url."https://x-access-token:${GH_TOKEN}@github.com/ZabLaboratory/".insteadOf "https://github.com/ZabLaboratory/"
           export GOPRIVATE=github.com/ZabLaboratory/*
-          # See build-test's fetch step: runner container is reused across
-          # jobs, purge any stale Blue VCS clone carrying a revoked token.
-          rm -rf "$(go env GOMODCACHE)/cache/download/github.com/!zab!laboratory"
-          rm -rf "$(go env GOMODCACHE)/cache/vcs"
           go mod download
           rm -f "$GIT_CONFIG_GLOBAL"
       - name: install staticcheck
@@ -483,7 +432,7 @@ jobs:
 
   govulncheck:
     name: govulncheck
-    runs-on: [self-hosted, vps-ovh, zab-orion]
+    runs-on: ubuntu-24.04
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     env:
       GOMODCACHE: /tmp/orion-go-mod-${{ github.run_id }}-${{ github.job }}
@@ -507,12 +456,10 @@ jobs:
           GH_TOKEN: ${{ steps.blue-read-app-token.outputs.token }}
         run: |
           export GIT_CONFIG_GLOBAL="$RUNNER_TEMP/gitconfig-blue-read-$GITHUB_JOB"
+          umask 077
+          trap 'rm -f "$GIT_CONFIG_GLOBAL"' EXIT
           git config --global url."https://x-access-token:${GH_TOKEN}@github.com/ZabLaboratory/".insteadOf "https://github.com/ZabLaboratory/"
           export GOPRIVATE=github.com/ZabLaboratory/*
-          # See build-test's fetch step: runner container is reused across
-          # jobs, purge any stale Blue VCS clone carrying a revoked token.
-          rm -rf "$(go env GOMODCACHE)/cache/download/github.com/!zab!laboratory"
-          rm -rf "$(go env GOMODCACHE)/cache/vcs"
           go mod download
           rm -f "$GIT_CONFIG_GLOBAL"
       - name: install govulncheck
@@ -522,7 +469,7 @@ jobs:
 
   golangci-lint:
     name: golangci-lint
-    runs-on: [self-hosted, vps-ovh, zab-orion]
+    runs-on: ubuntu-24.04
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     env:
       GOMODCACHE: /tmp/orion-go-mod-${{ github.run_id }}-${{ github.job }}
@@ -546,12 +493,10 @@ jobs:
           GH_TOKEN: ${{ steps.blue-read-app-token.outputs.token }}
         run: |
           export GIT_CONFIG_GLOBAL="$RUNNER_TEMP/gitconfig-blue-read-$GITHUB_JOB"
+          umask 077
+          trap 'rm -f "$GIT_CONFIG_GLOBAL"' EXIT
           git config --global url."https://x-access-token:${GH_TOKEN}@github.com/ZabLaboratory/".insteadOf "https://github.com/ZabLaboratory/"
           export GOPRIVATE=github.com/ZabLaboratory/*
-          # See build-test's fetch step: runner container is reused across
-          # jobs, purge any stale Blue VCS clone carrying a revoked token.
-          rm -rf "$(go env GOMODCACHE)/cache/download/github.com/!zab!laboratory"
-          rm -rf "$(go env GOMODCACHE)/cache/vcs"
           go mod download
           rm -f "$GIT_CONFIG_GLOBAL"
       # Install from source so it uses our Go toolchain (pre-built binaries
