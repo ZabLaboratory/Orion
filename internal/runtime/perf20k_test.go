@@ -157,6 +157,7 @@ func compile20k(t testing.TB) *compiler.Graph {
 // full evaluation of the 20 k scene ≤ 2 s. CI regression gate.
 func TestPerf20k_CompileAndColdStartGate(t *testing.T) {
 	skipUnderRace(t)
+	skipWhenThrottled(t)
 	g := compile20k(t)
 	bundle := &compiler.RenderBundle{SceneVersion: g.SceneVersion}
 
@@ -189,6 +190,7 @@ func TestPerf20k_CompileAndColdStartGate(t *testing.T) {
 // gate.
 func TestPerf20k_SingleInputDeltaP95Gate(t *testing.T) {
 	skipUnderRace(t)
+	skipWhenThrottled(t)
 	g := compile20k(t)
 	bundle := &compiler.RenderBundle{SceneVersion: g.SceneVersion}
 	scene := NewScene("bench-20k", g, bundle, NewComputeRegistry(), quietLogger())

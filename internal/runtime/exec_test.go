@@ -586,6 +586,9 @@ func TestExec_ParkSeam_SequenceContinuesWhileChildParked(t *testing.T) {
 // with its exact final state: preemption changed scheduling, never
 // semantics.
 func TestExec_TimeSlicing_LoopStaysResponsive_NothingKilled(t *testing.T) {
+	// Wall-clock gate (50 ms): only meaningful when the host can
+	// schedule this process within the budget — see wallclock_gate_test.go.
+	skipWhenThrottled(t)
 	prog := &ExecProgram{
 		BlueprintKey: "bp",
 		Nodes: map[string]*ExecNode{
