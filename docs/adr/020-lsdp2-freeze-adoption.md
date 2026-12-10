@@ -42,21 +42,22 @@ section is implemented on the branch unless marked otherwise.
 
 ### 2.1 Wire rename D-15 — implemented, coordinated deployment required
 
-`third_party/lsdpnative/client.go`: `wire = "lsdp.v2"`. The same
+`third_party/lsdpnative/client.go`: `wire = "lsdp/2.0-tcp"`. The same
 constant is the only HELLO token of both the decision sink
 (`internal/lsdpv2`, `ORION_LSDP2_ADDRESS`) and the shared native
 reception (`internal/lsdpreception`, `ORION_LSDP_NATIVE_ADDRESS`),
 so one rename moves both. The `/ready` wire label
 (`internal/api/public.go`) and the contracts table
-(`docs/contracts/README.md`) follow it.
+(`docs/contracts/README.md`) follow it. The WS sub-protocol token
+stays `lsdp.v2-ws` (`/` is invalid in a RFC 6455 token).
 
 **Coordinated deployment (one window, no partial rollout):** the Rust
 `lsdpd` server (`src/core.rs` `WIRE`, `src/transport.rs`,
 `src/websocket.rs`), Solar (`src/server/native-server.ts`
 `NATIVE_WIRE`, `vendor/lsdp-native-browser/src/browser.js`) and Orion
 (this branch) must ship the rename together. The three sides accept
-the three window values in reply (`lsdp.v2`, `lsdp/2.0-tcp`,
-`LSDP-TCP/2.0-draft2` — marqueur `D15-WINDOW`, pinned by
+the four window values in reply (`lsdp/2.0-tcp`, `lsdp.v2`,
+`LSDP-TCP/2.0-draft2`, `draft2` — marqueur `D15-WINDOW`, pinned by
 `third_party/lsdpnative/client_test.go`), so the order inside the
 window no longer matters: any side can migrate first. The window is
 still a single scheduled operation, with an end-to-end handshake
@@ -64,31 +65,26 @@ check after each move and removal of the transitional acceptance as
 step 5 (after which any other reply is `INCOMPATIBLE_HELLO`). Until
 that window, every side stays on draft2.
 
-### 2.2 Tension D-15 — TRANCHÉE (chantier 2/7, 2026-12-09)
+### 2.2 Tension D-15 — RE-TRANCHÉE (décision Mathias 2026-12-10 ~10:06 CET)
 
-Valeur unique : **`lsdp.v2`** pour le champ HELLO `wire` (TCP) comme
-pour le nom du binding. Justification : D-15 (ligne de décision
-gelée) nomme le binding TCP `lsdp.v2` ; D-1 et l'ADR 0001 Accepted
-(option C) donnent la même paire (`lsdp.v2` TCP, `lsdp.v2-ws` WS) ;
-le tableau §2 de la spec et le titre du §3 (« Binding TCP
-(`lsdp.v2`) ») disent `lsdp.v2` ; LSDP-1 §13.2 pré-réserve `lsdp.v2`.
-Seule la ligne 139 du §3 (`wire: "lsdp/2.0-tcp"`) divergeait — une
-occurrence, un exemple dans une liste de frames, pas une décision ;
-c'est une scorie du nommage draft2, corrigée par erratum côté
-`lumencast-protocol` (branche `Anaïs-Recherche-lsdp-2-wire-d15`).
-Choisir `lsdp/2.0-tcp` aurait exigé de réécrire D-15, D-1, l'ADR 0001
-et le tableau §2 ; choisir `lsdp.v2` ne touche qu'une ligne de spec.
-De plus `lsdp/2.0-tcp` contient `/`, invalide comme token de
-sous-protocole (RFC 6455) : il ne peut pas servir de nom unifié des
-deux bindings. Le serveur natif (`src/core.rs`, `WIRE = "lsdp.v2"`)
-et Solar (`NATIVE_WIRE = "lsdp.v2"`) annoncent la même valeur dans
-le même chantier. La `lsdp/2.0-tcp` reading is no longer a live
-alternative: it is accepted inbound only, during the window
-(`wireAccepted`, marqueur `D15-WINDOW`, pinned by
-`TestDialAcceptsTransitionalWireStrings`), and its removal is window
-step 5. This section is no longer a merge-blocker; row 1 of §7 is
-closed by this chantier (the remaining merge-blockers are D-10, D-9,
-D-6, D-7, D-16, slots, #398, #399, best-effort).
+Valeur unique : **`lsdp/2.0-tcp`** pour le champ HELLO `wire` (TCP).
+Le chantier 2/7 (2026-12-09) avait choisi `lsdp.v2` en traitant la
+ligne 139 du §3 de la spec (`wire: "lsdp/2.0-tcp"`) comme un erratum
+— elle ne l'était pas : c'est la valeur décidée, et D-15, D-1, l'ADR
+0001 et le tableau §2 sont relus en ce sens. La branche d'erratum
+`Anaïs-Recherche-lsdp-2-wire-d15` (côté `lumencast-protocol`) est
+abandonnée. `lsdp/2.0-tcp` contient `/`, invalide comme token de
+sous-protocole (RFC 6455) : il ne peut donc pas servir de nom unifié
+des deux bindings — le token WS reste `lsdp.v2-ws` (inchangé). Le
+serveur natif (`src/core.rs`, `WIRE`) et Solar (`NATIVE_WIRE`)
+doivent annoncer la même valeur dans la même fenêtre coordonnée.
+La `lsdp.v2` reading is no longer the offered value: it is accepted
+inbound only, during the window (`wireAccepted`, marqueur
+`D15-WINDOW`, pinned by `TestDialAcceptsTransitionalWireStrings`),
+and its removal is window step 5. This section is no longer a
+merge-blocker; row 1 of §7 is closed by this correction (the
+remaining merge-blockers are D-10, D-9, D-6, D-7, D-16, slots, #398,
+#399, best-effort).
 
 ### 2.3 Vendored validator → LSML 1.2 — implemented
 
@@ -325,7 +321,7 @@ This branch must not merge until each of these is answered:
 
 | # | Question | Blocks |
 |---|---|---|
-| 1 | **D-15 tension — CLOSED by chantier 2/7 (2026-12-09)** : HELLO carries `lsdp.v2` (D-15, D-1, ADR 0001, §2 table, §3 title); spec §3 l.139 (`lsdp/2.0-tcp`) was an erratum, fixed on branch `Anaïs-Recherche-lsdp-2-wire-d15` | — (was: the wire rename, §2.1–2.2) |
+| 1 | **D-15 tension — RE-TRANCHÉE par décision Mathias 2026-12-10 ~10:06 CET** : HELLO TCP carries `lsdp/2.0-tcp` (spec §3 l.139 — pas un erratum, la branche `Anaïs-Recherche-lsdp-2-wire-d15` est abandonnée) ; token WS `lsdp.v2-ws` inchangé (`/` invalide RFC 6455) ; `lsdp.v2` + draft2 acceptés en entrée pendant la fenêtre | — (was: the wire rename, §2.1–2.2) |
 | 2 | **D-10**: confirm `meet.peer` admitted in LSML 1.2 (conformance recommended, not required) | The validator update (§2.3, §2.5) |
 | 3 | **D-9**: confirm rule 5 — integers > 2^53 round to the nearest float64 (precision loss), or exact integers as strings everywhere (breaks existing bundles)? | The `-0` fix (§2.6) and the signed-admission hash |
 | 4 | **D-6**: confirm `src` OU `bind.src` / `value` OU `bind.value` exclusivity | Exclusivity checks (implemented chantier 1/7, §2.7) |
@@ -351,8 +347,8 @@ deploys nothing.
   path when the sink is disabled, the 1.1 mirror, or any live
   behaviour — the wire rename is the only behavioural change, and it
   is inert until the coordinated window (after window step 5, any
-  non-`lsdp.v2` reply is refused, which is the freeze's own rule;
-  during the window the three values are accepted transitionally).
+  non-`lsdp/2.0-tcp` reply is refused, which is the freeze's own rule;
+  during the window the four values are accepted transitionally).
 - **Negative / risk**: the vendored validator now deliberately drifts
   from upstream (§2.3) — the resync procedure must honour the
   divergence note or the 1.2 delta is silently lost.
@@ -366,11 +362,11 @@ deploys nothing.
 
 - `third_party/lumencast-go/lsml`: validator 1.2 incl. `instance` +
   `meet.peer`, legacy-version rejection, hash stability.
-- `third_party/lsdpnative`: HELLO carries `lsdp.v2`; transitional
-  replies (`lsdp/2.0-tcp`, draft2) accepted during the window, other
+- `third_party/lsdpnative`: HELLO carries `lsdp/2.0-tcp`; transitional
+  replies (`lsdp.v2`, draft2) accepted during the window, other
   wire strings refused (`INCOMPATIBLE_HELLO`).
 - `internal/lsdpv2`: sink behaviour unchanged (fake server now
-  answers `lsdp.v2`).
+  answers `lsdp/2.0-tcp`).
 - `internal/compiler`: authoring gate incl. the four
   `GATE_ZAB_CAPTURE_INVALID` cases; emitter comment alignment.
 - `internal/lsdp`: moved router unit tests (slot routing, roster,
@@ -380,6 +376,6 @@ deploys nothing.
 - `cmd/orion`: wire-level E2E (#398) + the pre-existing suite.
 - `internal/config`: `ORION_LSDP2_ADDRESS` read from env / empty
   disables the sink.
-- `internal/api` readiness label: `/ready` reports `lsdp.v2`
+- `internal/api` readiness label: `/ready` reports `lsdp/2.0-tcp`
   (`native_reception_proof_test.go`).
 - Ops: `ORION_LSDP2_ADDRESS` added to `.env.template` (§2.1).

@@ -44,7 +44,7 @@ par voie, barrière native. Référence : `internal/api/scene_intent.go`.
 | `pulsar.scene-switch.v1` | Pulsar | Exécution du Take à la frontière de frame. Orion décide, Pulsar exécute. Voir `../architecture/switch-authority.md`. |
 | `blue.program.v1`, `blue-runtime-api-v1` | Blue | Programmes exécutés par Orion (instances Program/Preview distinctes). |
 | LSDP/1 + LSML 1.1/1.2 | Lumencast | LSML publié au récepteur LSDP natif ; wire LSDP/1.1 via lumencast-go (issue #24, ADR 007 — ouvert). |
-| `lsdp.v2` (TCP) / `lsdp.v2-ws` (WS) | lumencast-lsdp-native | **Autre wire, incompatible** : LSDP/2.0 gelé (D-15) ; le token draft `LSDP-TCP/2.0-draft2` est retiré. Ne pas confondre avec LSDP/1. Voir ADR 020. |
+| `lsdp/2.0-tcp` (TCP) / `lsdp.v2-ws` (WS) | lumencast-lsdp-native | **Autre wire, incompatible** : LSDP/2.0 gelé (D-15) ; le token draft `LSDP-TCP/2.0-draft2` est retiré. Ne pas confondre avec LSDP/1. Voir ADR 020. |
 
 ## Règles de versionnement
 

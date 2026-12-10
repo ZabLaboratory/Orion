@@ -13,13 +13,16 @@ import (
 
 // --- D-15 wire-rename pins (LSDP/2.0 freeze, branch Anaïs-Recherche-orion-lsdp2-gel) ---
 //
-// The HELLO token is `lsdp.v2` (D-15, the frozen decision row), tranché
-// chantier 2/7 (2026-12-09) : valeur unique. La ligne 139 du §3 de la
-// spec (`wire: "lsdp/2.0-tcp"`) était un erratum, corrigé côté
-// `lumencast-protocol` (branche `Anaïs-Recherche-lsdp-2-wire-d15`).
-// D15-WINDOW: a server HELLO is also accepted under `lsdp/2.0-tcp`
-// and `LSDP-TCP/2.0-draft2` (transitional, window step 5 removes them);
-// the client itself never offers anything but `lsdp.v2`.
+// The HELLO token is `lsdp/2.0-tcp` (D-15, the frozen decision row),
+// CORRIGÉ par décision Mathias 2026-12-10 ~10:06 CET : le chantier
+// 2/7 (2026-12-09) avait choisi `lsdp.v2` en traitant la ligne 139
+// du §3 de la spec (`wire: "lsdp/2.0-tcp"`) comme un erratum — elle
+// ne l'était pas. Le token WS reste `lsdp.v2-ws` (`/` invalide en
+// sous-protocole RFC 6455).
+// D15-WINDOW: a server HELLO is also accepted under `lsdp.v2` (the
+// value the 2026-12-09 chantier announced), `LSDP-TCP/2.0-draft2`
+// and the bare `draft2` string (transitional, window step 5 removes
+// them); the client itself never offers anything but `lsdp/2.0-tcp`.
 // TestDialAcceptsTransitionalWireStrings pins that window acceptance;
 // TestDialRejectsOtherWireStrings pins that anything else is refused.
 
@@ -91,37 +94,36 @@ func runHelloProbe(t *testing.T, replyWire string) (*helloProbe, error) {
 }
 
 func TestDialSendsFrozenWire(t *testing.T) {
-	probe, err := runHelloProbe(t, "lsdp.v2")
+	probe, err := runHelloProbe(t, "lsdp/2.0-tcp")
 	if err != nil {
-		t.Fatalf("Dial against an lsdp.v2 server: %v", err)
+		t.Fatalf("Dial against an lsdp/2.0-tcp server: %v", err)
 	}
-	if probe.wire != "lsdp.v2" {
-		t.Fatalf("HELLO wire = %q, want %q (D-15)", probe.wire, "lsdp.v2")
+	if probe.wire != "lsdp/2.0-tcp" {
+		t.Fatalf("HELLO wire = %q, want %q (D-15)", probe.wire, "lsdp/2.0-tcp")
 	}
 }
 
 func TestDialAcceptsTransitionalWireStrings(t *testing.T) {
-	// D15-WINDOW: a server still on the §3 string (`lsdp/2.0-tcp`,
-	// announced by the previous native branch) or on draft2 answers
+	// D15-WINDOW: a server still on the 2026-12-09 value (`lsdp.v2`)
+	// or on draft2 (`LSDP-TCP/2.0-draft2`, bare `draft2`) answers
 	// with that string; the client accepts it so any side can migrate
 	// first inside the window. The client itself still offers only
-	// `lsdp.v2`. Window step 5 removes this acceptance (and this test
+	// `lsdp/2.0-tcp`. Window step 5 removes this acceptance (and this test
 	// becomes a refusal test again).
-	for _, transitional := range []string{"lsdp/2.0-tcp", "LSDP-TCP/2.0-draft2"} {
+	for _, transitional := range []string{"lsdp.v2", "LSDP-TCP/2.0-draft2", "draft2"} {
 		probe, err := runHelloProbe(t, transitional)
 		if err != nil {
 			t.Fatalf("Dial against a %q server: %v", transitional, err)
 		}
-		if probe.wire != "lsdp.v2" {
-			t.Fatalf("HELLO wire = %q, want %q — the client must never offer %q", probe.wire, "lsdp.v2", transitional)
+		if probe.wire != "lsdp/2.0-tcp" {
+			t.Fatalf("HELLO wire = %q, want %q — the client must never offer %q", probe.wire, "lsdp/2.0-tcp", transitional)
 		}
 	}
 }
 
 func TestDialRejectsOtherWireStrings(t *testing.T) {
-	// Anything outside {`lsdp.v2`, `lsdp/2.0-tcp`, `LSDP-TCP/2.0-draft2`}
-	// is refused, including the draft2 WS sub-protocol name and the
-	// truncated `LSDP-TCP/2.0`.
+	// Anything outside {`lsdp/2.0-tcp`, `lsdp.v2`, `LSDP-TCP/2.0-draft2`,
+	// `draft2`} is refused, including the truncated `LSDP-TCP/2.0`.
 	for _, other := range []string{"lsdp.v2.draft2", "LSDP-TCP/2.0", ""} {
 		_, err := runHelloProbe(t, other)
 		if err == nil {

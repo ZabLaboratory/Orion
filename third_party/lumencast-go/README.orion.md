@@ -18,7 +18,7 @@ LSDP/2.0 freeze — `Version = "1.2"`, the nine 1.1 primitives
 (incl. `instance`, which the old 1.0 validator wrongly rejected) plus
 `meet.peer` admitted in `knownPrimitive` (D-10), 1.2 wording in
 `validate.go`/`hash.go`, and a documented `-0` canonicalisation gap
-vs freeze rule 5 (D-9, verified, not changed). The `lsdp.v2` wire rename lives in `third_party/lsdpnative`
+vs freeze rule 5 (D-9, verified, not changed). The `lsdp/2.0-tcp` wire rename lives in `third_party/lsdpnative`
 (D-15, same branch).
 
 This divergence is DELIBERATE and TEMPORARY: the upstream

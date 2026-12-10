@@ -22,28 +22,29 @@ import (
 // wire is the HELLO negotiation token of the native TCP binding.
 //
 // LSDP/2.0 freeze D-15 (spec/LSDP-2.0.md, Lumencast/lumencast-protocol
-// main 46bafae4): the binding is named `lsdp.v2`; the draft token
+// main 46bafae4): the binding is named `lsdp/2.0-tcp`; the draft token
 // `LSDP-TCP/2.0-draft2` is retired and a peer offering it gets
 // VERSION_MISMATCH once the D-15 window closes.
 //
-// TRANCHÉ (chantier 2/7, 2026-12-09, ordre « Go fixer ce qui reste ») :
-// la valeur unique est `lsdp.v2`. La tension est résolue : D-15, D-1,
-// l'ADR 0001 Accepted (option C), le tableau §2 de la spec et le titre
-// du §3 disent tous `lsdp.v2` ; seule la ligne 139 du §3
-// (`wire: "lsdp/2.0-tcp"`) divergeait — une occurrence, un exemple
-// dans une liste de frames, pas une décision ; c'est une scorie du
-// nommage draft2, corrigée par erratum côté `lumencast-protocol`
-// (branche `Anaïs-Recherche-lsdp-2-wire-d15`). Le serveur natif et
-// Solar annoncent la même valeur dans le même chantier ; voir ADR 020
-// §2.2.
+// CORRIGÉ (décision Mathias 2026-12-10 ~10:06 CET) : le wire TCP est
+// `lsdp/2.0-tcp`, PAS `lsdp.v2`. Le chantier 2/7 (2026-12-09) avait
+// choisi `lsdp.v2` en traitant la ligne 139 du §3 de la spec
+// (`wire: "lsdp/2.0-tcp"`) comme un erratum — elle ne l'était pas :
+// c'est la valeur décidée. La branche d'erratum
+// `Anaïs-Recherche-lsdp-2-wire-d15` (côté `lumencast-protocol`) est
+// abandonnée. `lsdp/2.0-tcp` contient `/`, invalide comme token de
+// sous-protocole WebSocket (RFC 6455) : il ne peut donc pas servir
+// de nom unifié des deux bindings — le token WS reste `lsdp.v2-ws`
+// (inchangé). Voir ADR 020 §2.2.
 //
 // D15-WINDOW: during the coordinated window only, a server HELLO is
-// also accepted under `lsdp/2.0-tcp` (the §3 string the previous
-// native branch announced) and `LSDP-TCP/2.0-draft2` (deployed), so
-// any side can migrate first without breaking the handshake. The
-// client itself never offers anything but `lsdp.v2`. Removal of the
-// transitional acceptance is window step 5; after it, D-15 applies
-// strictly (any other reply → INCOMPATIBLE_HELLO).
+// also accepted under `lsdp.v2` (the value the 2026-12-09 chantier
+// announced), `LSDP-TCP/2.0-draft2` (deployed draft token) and the
+// bare `draft2` string, so any side can migrate first without
+// breaking the handshake. The client itself never offers anything
+// but `lsdp/2.0-tcp`. Removal of the transitional acceptance is
+// window step 5; after it, D-15 applies strictly (any other reply →
+// INCOMPATIBLE_HELLO).
 //
 // COORDINATED DEPLOYMENT: this constant is the only HELLO token both
 // the LSDP/2.0 decision sink (internal/lsdpv2) and the shared native
@@ -53,13 +54,13 @@ import (
 // (src/core.rs WIRE, src/transport.rs, src/websocket.rs) and Solar
 // (src/server/native-server.ts NATIVE_WIRE, vendor/lsdp-native-browser).
 // Until that window, every side stays on draft2.
-const wire = "lsdp.v2"
+const wire = "lsdp/2.0-tcp"
 
 // wireAccepted reports whether a server HELLO wire is acceptable: the
-// frozen name, plus — D15-WINDOW only — the §3 string and the retired
-// draft2 token. See the comment on `wire`.
+// frozen name, plus — D15-WINDOW only — the 2026-12-09 value and the
+// draft2 tokens. See the comment on `wire`.
 func wireAccepted(replyWire string) bool {
-	return replyWire == wire || replyWire == "lsdp/2.0-tcp" || replyWire == "LSDP-TCP/2.0-draft2"
+	return replyWire == wire || replyWire == "lsdp.v2" || replyWire == "LSDP-TCP/2.0-draft2" || replyWire == "draft2"
 }
 
 type frame struct {

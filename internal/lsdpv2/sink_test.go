@@ -112,7 +112,7 @@ func (s *fakeServer) session(conn net.Conn) {
 		return
 	}
 	reply, _ := json.Marshal(map[string]any{
-		"wire": "lsdp.v2", "role": "server",
+		"wire": "lsdp/2.0-tcp", "role": "server",
 		"limits": map[string]any{
 			"frameBytes": 65536, "windowBytes": 1048576, "channelWindowBytes": 262144,
 			"mutationReserveBytes": 65536, "messageBytes": 16777216,
