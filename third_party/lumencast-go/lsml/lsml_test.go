@@ -9,7 +9,7 @@ import (
 
 func TestValidate_Minimal(t *testing.T) {
 	b := &lsml.Bundle{
-		LSML:         "1.0",
+		LSML:         "1.2",
 		SceneID:      "main",
 		SceneVersion: "sha256:abc",
 		Layout:       json.RawMessage(`{"kind":"text","bind":{"value":"x"}}`),
@@ -22,7 +22,7 @@ func TestValidate_Minimal(t *testing.T) {
 
 func TestValidate_ImageRequiresAlt(t *testing.T) {
 	b := &lsml.Bundle{
-		LSML:         "1.0",
+		LSML:         "1.2",
 		SceneID:      "main",
 		SceneVersion: "sha256:abc",
 		Layout: json.RawMessage(`{
@@ -41,7 +41,7 @@ func TestValidate_ImageRequiresAlt(t *testing.T) {
 
 func TestValidate_AnimateDiscipline(t *testing.T) {
 	b := &lsml.Bundle{
-		LSML:         "1.0",
+		LSML:         "1.2",
 		SceneID:      "main",
 		SceneVersion: "sha256:abc",
 		Layout: json.RawMessage(`{
@@ -57,7 +57,7 @@ func TestValidate_AnimateDiscipline(t *testing.T) {
 
 func TestValidate_UnknownPrimitive(t *testing.T) {
 	b := &lsml.Bundle{
-		LSML:         "1.0",
+		LSML:         "1.2",
 		SceneID:      "main",
 		SceneVersion: "sha256:abc",
 		Layout:       json.RawMessage(`{"kind":"unicorn"}`),
@@ -81,9 +81,76 @@ func TestValidate_RejectsBadVersion(t *testing.T) {
 	}
 }
 
+// TestValidate_InstancePrimitiveAccepted is the 1.1 catalog fix the
+// 1.2 update surfaced (freeze spec §6.1): `instance` is the ninth
+// closed primitive and the old 1.0 validator wrongly rejected it.
+func TestValidate_InstancePrimitiveAccepted(t *testing.T) {
+	b := &lsml.Bundle{
+		LSML:         "1.2",
+		SceneID:      "main",
+		SceneVersion: "sha256:abc",
+		Layout:       json.RawMessage(`{"kind":"instance","bind":{"value":"x"}}`),
+	}
+	rep := lsml.Validate(b)
+	if len(rep.Errors) != 0 {
+		t.Fatalf("instance should validate in 1.2: %+v", rep.Errors)
+	}
+}
+
+// TestValidate_MeetPeerAccepted is the LSML 1.2 catalog change (freeze
+// D-10, #38 volet 1): `meet.peer` is an admitted primitive in 1.2.
+// D-10 awaits explicit confirmation by Mathias — this test documents
+// the prepared behaviour of this research branch, not a merged decision.
+func TestValidate_MeetPeerAccepted(t *testing.T) {
+	b := &lsml.Bundle{
+		LSML:         "1.2",
+		SceneID:      "main",
+		SceneVersion: "sha256:abc",
+		Layout:       json.RawMessage(`{"kind":"meet.peer"}`),
+	}
+	rep := lsml.Validate(b)
+	if len(rep.Errors) != 0 {
+		t.Fatalf("meet.peer should validate in 1.2: %+v", rep.Errors)
+	}
+}
+
+// TestValidate_InstanceAccepted: `instance` is one of the nine closed
+// 1.1 primitives (freeze spec §6.1) — the old 1.0 validator wrongly
+// rejected it. A 1.2 validator must accept it.
+func TestValidate_InstanceAccepted(t *testing.T) {
+	b := &lsml.Bundle{
+		LSML:         "1.2",
+		SceneID:      "main",
+		SceneVersion: "sha256:abc",
+		Layout:       json.RawMessage(`{"kind":"instance"}`),
+	}
+	rep := lsml.Validate(b)
+	if len(rep.Errors) != 0 {
+		t.Fatalf("instance should validate in 1.2: %+v", rep.Errors)
+	}
+}
+
+// TestValidate_RejectsLegacyVersion documents the exact-match posture:
+// this package validates 1.2 bundles only. A legacy 1.0/1.1 bundle is
+// validated by its own minor's validator (12-month legacy window, D-15).
+func TestValidate_RejectsLegacyVersion(t *testing.T) {
+	for _, v := range []string{"1.0", "1.1"} {
+		b := &lsml.Bundle{
+			LSML:         v,
+			SceneID:      "main",
+			SceneVersion: "sha256:abc",
+			Layout:       json.RawMessage(`{"kind":"text","bind":{"value":"x"}}`),
+		}
+		rep := lsml.Validate(b)
+		if len(rep.Errors) == 0 {
+			t.Fatalf("LSML %s should error on a 1.2-only validator", v)
+		}
+	}
+}
+
 func TestHashBundle_Stable(t *testing.T) {
 	b := &lsml.Bundle{
-		LSML:         "1.0",
+		LSML:         "1.2",
 		SceneID:      "main",
 		SceneVersion: "sha256:placeholder",
 		Layout:       json.RawMessage(`{"kind":"text","bind":{"value":"x"}}`),
@@ -107,7 +174,7 @@ func TestHashBundle_Stable(t *testing.T) {
 
 func TestHashBundle_IndependentOfSceneVersion(t *testing.T) {
 	b1 := &lsml.Bundle{
-		LSML:         "1.0",
+		LSML:         "1.2",
 		SceneID:      "main",
 		SceneVersion: "sha256:aaa",
 		Layout:       json.RawMessage(`{"kind":"text","bind":{"value":"x"}}`),

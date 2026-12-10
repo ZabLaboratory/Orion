@@ -42,6 +42,14 @@ import (
 //     nesting too deep, too many image nodes, or too many total nodes
 //     (GATE_BUDGET_EXCEEDED). The blur cap is NOT re-opened here — it is
 //     owned by the existing MAX_FILTER_BLUR_PX=100 clamp upstream.
+//   - x-zab.capture — every `x-zab.capture` node in the layout must
+//     satisfy the RFC-0001 (+ Amendment 2) vendor contract
+//     (GATE_ZAB_CAPTURE_INVALID): `x-zab.sourceKind` known,
+//     `x-zab.deviceRef` a logical alias, `size` mandatory for visual
+//     kinds. The check is lsml.CheckZabCaptureNodes, run here because
+//     the gate is the last authoring-frontier barrier before the
+//     antenna; without it an invalid capture node passed the gate
+//     (the node kind is vendor-prefixed, so the core walk ignores it).
 //
 // #N (SVG-unsanitizable → error) is enforced at the figma export gate
 // (svg-sanitize.ts §7): an SVG that cannot be rebuilt never produces a
@@ -52,13 +60,14 @@ import (
 // Authoring-gate diagnostic codes (T5/T6, #I). Stable; operators triage
 // on them.
 const (
-	GateHostNotAllowed   DiagnosticCode = "GATE_HOST_NOT_ALLOWED"
-	GateSchemeNotAllowed DiagnosticCode = "GATE_SCHEME_NOT_ALLOWED"
-	GateEnumNotAllowed   DiagnosticCode = "GATE_ENUM_NOT_ALLOWED"
-	GateDanglingMaskRef  DiagnosticCode = "GATE_DANGLING_MASK_REF"
-	GateMaskCycle        DiagnosticCode = "GATE_MASK_CYCLE"
-	GateBudgetExceeded   DiagnosticCode = "GATE_BUDGET_EXCEEDED"
-	GateMalformedNode    DiagnosticCode = "GATE_MALFORMED_NODE"
+	GateHostNotAllowed    DiagnosticCode = "GATE_HOST_NOT_ALLOWED"
+	GateSchemeNotAllowed  DiagnosticCode = "GATE_SCHEME_NOT_ALLOWED"
+	GateEnumNotAllowed    DiagnosticCode = "GATE_ENUM_NOT_ALLOWED"
+	GateDanglingMaskRef   DiagnosticCode = "GATE_DANGLING_MASK_REF"
+	GateMaskCycle         DiagnosticCode = "GATE_MASK_CYCLE"
+	GateBudgetExceeded    DiagnosticCode = "GATE_BUDGET_EXCEEDED"
+	GateMalformedNode     DiagnosticCode = "GATE_MALFORMED_NODE"
+	GateZabCaptureInvalid DiagnosticCode = "GATE_ZAB_CAPTURE_INVALID"
 )
 
 // AuthoringBudget caps the complexity of one bundle (T5 anti-DoS). The
@@ -147,6 +156,17 @@ func gateLSMLBundle(b *lsml.Bundle, budget AuthoringBudget) Diagnostics {
 			d.AddError(GateMalformedNode, "layout is not a valid node tree: %v", err)
 			return d
 		}
+		// x-zab.capture vendor contract (RFC-0001 + Amendment 2): the
+		// core walk above ignores vendor-prefixed kinds, so an invalid
+		// capture node would otherwise pass the gate unchallenged.
+		// CheckZabCaptureNodes walks the raw tree (children + repeat
+		// templates) and reports the first violation.
+		var rawLayout any
+		if err := json.Unmarshal(b.Layout, &rawLayout); err == nil {
+			if err := lsml.CheckZabCaptureNodes(rawLayout); err != nil {
+				d.AddErrorAt(GateZabCaptureInvalid, "/layout", "invalid x-zab.capture node: %v", err)
+			}
+		}
 	}
 	ids := map[string]bool{}
 	nodesByID := map[string]*gateNode{}
@@ -178,12 +198,19 @@ func gateLSMLBundle(b *lsml.Bundle, budget AuthoringBudget) Diagnostics {
 
 // gateNode is a partial view of an LSML node: only the fields the gate
 // inspects. Unknown props are ignored (additive 1.2 forward-compat).
+type gateBind struct {
+	Src   *string `json:"src"`
+	Value *string `json:"value"`
+}
+
 type gateNode struct {
 	Kind        string     `json:"kind"`
 	ID          string     `json:"id"`
 	BlendMode   *string    `json:"blendMode"`
 	ObjectFit   *string    `json:"objectFit"`
 	Src         *string    `json:"src"`
+	Value       *string    `json:"value"`
+	Bind        *gateBind  `json:"bind"`
 	Mask        *gateMask  `json:"mask"`
 	Fills       []gateFill `json:"fills"`
 	Backgrounds []gateFill `json:"backgrounds"`
@@ -247,6 +274,20 @@ func (w *gateWalk) walk(n *gateNode, path string) {
 	if n.ObjectFit != nil && !objectFits.Has(*n.ObjectFit) {
 		w.diags.AddErrorAt(GateEnumNotAllowed, path+"/objectFit",
 			"objectFit %q is not a recognised value (T4)", *n.ObjectFit)
+	}
+
+	// D-6 (gel LSDP/2.0): static `src` OU `bind.src`, never both — idem
+	// `value` OU `bind.value` on text nodes. Merge awaits Mathias's D-6
+	// confirmation.
+	if n.Bind != nil {
+		if n.Src != nil && n.Bind.Src != nil {
+			w.diags.AddErrorAt(GateMalformedNode, path,
+				"D-6: node carries both src and bind.src (mutually exclusive)")
+		}
+		if n.Value != nil && n.Bind.Value != nil {
+			w.diags.AddErrorAt(GateMalformedNode, path,
+				"D-6: node carries both value and bind.value (mutually exclusive)")
+		}
 	}
 
 	// image node `src` (T1/T2).

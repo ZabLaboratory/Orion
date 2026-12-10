@@ -119,8 +119,9 @@ type SceneIntentDeps struct {
 	Effects bluehost.EffectDeps
 
 	// MirrorFor resolves the LSDP scene pairing a bluewire.Bridge forwards
-	// onto, for a given scene_id — normally cmd/orion's sceneIntentMirrorFor
-	// closure over lsdp.Wire.MirrorForLSML. Nil ⇒ no bridge is ever started:
+	// onto, for a given scene_id — normally lsdp.SceneIntentMirrorFor
+	// (internal/lsdp/mirror_routing.go, wired by cmd/orion) closing over
+	// the preview + antenne wires. Nil ⇒ no bridge is ever started:
 	// Prepare/Take still run, the handler still returns its typed result,
 	// but nothing reaches Solar over this path yet (the
 	// pre-B3-R6-12-ORION-PROJECTION posture).

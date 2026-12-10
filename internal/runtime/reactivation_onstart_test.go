@@ -41,6 +41,18 @@ func onStartIncrProg() *ExecProgram {
 // the production lifecycle. counter leaf reads __vars.bp.counter.
 const incrCounterLeaf = "__vars.bp.counter"
 
+// reactivationWait bounds the liveness waits in
+// TestReactivation_RefiresOnStartExactlyOnce. The assertion is the
+// counter VALUE (exactly +1 per activation), not speed: the fire
+// itself needs ~10 ms of CPU, but on a CPU-starved host the kernel
+// may not schedule this process inside a 1 s wall-clock window (the
+// same throttling that breaks the 50 ms wall-clock gates — see
+// wallclock_gate_test.go). 5 s keeps a genuinely lost fire failing
+// fast while a merely late one passes; it matches the 5 s bound
+// already used for the long task in
+// TestExec_TimeSlicing_LoopStaysResponsive_NothingKilled.
+const reactivationWait = 5 * time.Second
+
 func loadIncrScene(t *testing.T, show *Show, id string) {
 	t.Helper()
 	g := varsGraph(id)
@@ -61,20 +73,20 @@ func TestReactivation_RefiresOnStartExactlyOnce(t *testing.T) {
 	if err := show.SetActive("scene-a", nil); err != nil {
 		t.Fatal(err)
 	}
-	waitForState(t, sa, incrCounterLeaf, "1", time.Second)
+	waitForState(t, sa, incrCounterLeaf, "1", reactivationWait)
 
 	// Re-activation (from == id): the fix under test. on-start must refire
 	// exactly once -> counter == 2 (not 1: no missed fire; not 3: no double).
 	if err := show.SetActive("scene-a", nil); err != nil {
 		t.Fatal(err)
 	}
-	waitForState(t, sa, incrCounterLeaf, "2", time.Second)
+	waitForState(t, sa, incrCounterLeaf, "2", reactivationWait)
 
 	// A third re-activation keeps the cadence at exactly +1.
 	if err := show.SetActive("scene-a", nil); err != nil {
 		t.Fatal(err)
 	}
-	waitForState(t, sa, incrCounterLeaf, "3", time.Second)
+	waitForState(t, sa, incrCounterLeaf, "3", reactivationWait)
 }
 
 // TestReactivation_PreservesStateNoReseed (criterion #9): re-activation

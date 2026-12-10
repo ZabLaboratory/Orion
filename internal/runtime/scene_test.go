@@ -90,6 +90,10 @@ func TestScene_DormantGatedSceneSkipsRecompute(t *testing.T) {
 }
 
 func TestScene_InputProducesDelta(t *testing.T) {
+	// Wall-clock gate (50 ms, ADR 004 criterion 4): only meaningful
+	// when the host can schedule this process within the budget —
+	// see wallclock_gate_test.go.
+	skipWhenThrottled(t)
 	scene := passthroughScene(t, "scene-1")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

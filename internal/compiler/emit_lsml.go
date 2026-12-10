@@ -8,11 +8,11 @@ import (
 )
 
 // LSMLVersion is the LSML major.minor this emitter targets. The
-// lumencast-go validator only implements 1.0 (lsml.Version), but the
-// bundle TYPE carries `lsml` as a free string and `layout` as opaque
+// lumencast-go validator implements 1.2 (lsml.Version), and the bundle
+// TYPE carries `lsml` as a free string and `layout` as opaque
 // json.RawMessage, so a 1.2 bundle round-trips through the Go server as
 // bytes — only the TS `@lumencast/compiler` (1.2-ready) interprets it.
-// Per ADR 007 §5 (R3) the Go 1.0 validator is OFF the critical path:
+// Per ADR 007 §5 (R3) the Go validator is OFF the critical path:
 // we never call lsml.Validate here.
 //
 // Bumped 1.1 → 1.2 per ADR 002 §3.5 (#G): 1.2 is strictly additive over

@@ -15,7 +15,7 @@ import (
 // being self-referential.
 const zeroHash = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 
-// HashBundle computes the LSML 1.0 content hash for a bundle. Returns
+// HashBundle computes the LSML 1.2 content hash for a bundle. Returns
 // the lowercase hex sha256 plus the canonical JSON bytes. The bundle
 // is not modified.
 //
@@ -33,9 +33,15 @@ func HashBundle(b *Bundle) (string, []byte, error) {
 	return HashRaw(raw)
 }
 
-// HashRaw computes the LSML 1.0 content hash for a bundle supplied as raw
+// HashRaw computes the LSML 1.2 content hash for a bundle supplied as raw
 // JSON, under the exact rules documented on HashBundle. Returns the
 // lowercase hex sha256 plus the canonical JSON bytes.
+//
+// D-9 / LSML §3 rule 5 (gel LSDP/2.0, #41) — FIXED 2026-12-09: a
+// float64 -0 canonicalises to "0" (see writeCanonical). Integers beyond
+// float64's exact range already round to the nearest representable value
+// (9007199254740993 → 9007199254740992) and 2.0 renders "2". Merge
+// awaits Mathias's D-9 confirmation (explicit precision loss).
 //
 // Use this — not HashBundle — to VERIFY a bundle that came from elsewhere.
 // Bundle is a typed VIEW of the format, not a container for it: a document
@@ -108,8 +114,19 @@ func writeCanonical(buf *bytes.Buffer, v any) error {
 		}
 		buf.Write(raw)
 	case json.Number:
+		// A json.Number "-0" / "-0.0" is the same float64 -0: rule 5
+		// renders it "0".
+		if x == "-0" || x == "-0.0" {
+			buf.WriteString("0")
+			return nil
+		}
 		buf.WriteString(string(x))
 	case float64:
+		// Rule 5: -0 renders "0" (json.Marshal(float64(-0)) is "-0").
+		if x == 0 {
+			buf.WriteString("0")
+			return nil
+		}
 		// json.Marshal already produces shortest form.
 		raw, err := json.Marshal(x)
 		if err != nil {

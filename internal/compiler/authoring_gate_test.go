@@ -318,6 +318,53 @@ func TestGate_NilBundle(t *testing.T) {
 	}
 }
 
+// --- x-zab.capture vendor contract (RFC-0001 + Amendment 2) ---
+//
+// Before this branch, GateLSMLBundle never called CheckZabCaptureNodes:
+// an invalid capture node passed the gate because the core walk ignores
+// vendor-prefixed kinds.
+
+func TestGate_ZabCaptureMissingSourceKind_Rejected(t *testing.T) {
+	layout := `{"kind":"frame","children":[
+		{"kind":"x-zab.capture","x-zab.deviceRef":"cam-a","size":{"w":100,"h":100}}
+	]}`
+	d := GateLSMLBundle(bundleFrom(t, layout))
+	if !hasCode(d, GateZabCaptureInvalid) {
+		t.Fatalf("capture node without x-zab.sourceKind must be refused: %+v", d.Items)
+	}
+}
+
+func TestGate_ZabCaptureVisualWithoutSize_Rejected(t *testing.T) {
+	layout := `{"kind":"frame","children":[
+		{"kind":"x-zab.capture","x-zab.sourceKind":"media.webcam","x-zab.deviceRef":"cam-a"}
+	]}`
+	d := GateLSMLBundle(bundleFrom(t, layout))
+	if !hasCode(d, GateZabCaptureInvalid) {
+		t.Fatalf("visual capture node without size must be refused: %+v", d.Items)
+	}
+}
+
+func TestGate_ZabCaptureBadDeviceRef_Rejected(t *testing.T) {
+	layout := `{"kind":"frame","children":[
+		{"kind":"x-zab.capture","x-zab.sourceKind":"media.mic","x-zab.deviceRef":"USB_Device_0"}
+	]}`
+	d := GateLSMLBundle(bundleFrom(t, layout))
+	if !hasCode(d, GateZabCaptureInvalid) {
+		t.Fatalf("capture node with a physical device id must be refused: %+v", d.Items)
+	}
+}
+
+func TestGate_ZabCaptureValid_Passes(t *testing.T) {
+	layout := `{"kind":"frame","children":[
+		{"kind":"x-zab.capture","x-zab.sourceKind":"media.webcam","x-zab.deviceRef":"cam-a","size":{"w":100,"h":100}},
+		{"kind":"x-zab.capture","x-zab.sourceKind":"media.mic","x-zab.deviceRef":"mic-a"}
+	]}`
+	d := GateLSMLBundle(bundleFrom(t, layout))
+	if d.HasErrors() {
+		t.Fatalf("valid capture nodes refused: %+v", d.Items)
+	}
+}
+
 func itoa(i int) string {
 	if i == 0 {
 		return "0"
@@ -330,4 +377,36 @@ func itoa(i int) string {
 		i /= 10
 	}
 	return string(b[pos:])
+}
+
+// --- D-6 (gel LSDP/2.0): static src/value OU bind.src/bind.value. ---
+
+func TestGate_StaticSrcAndBindSrc_Rejected(t *testing.T) {
+	layout := `{"kind":"image","id":"hero","src":"https://cdn.example.com/hero.png","bind":{"src":"__lit.image.hero"}}`
+	d := GateLSMLBundle(bundleFrom(t, layout, "cdn.example.com"))
+	if !hasCode(d, GateMalformedNode) {
+		t.Fatalf("D-6: src + bind.src must be rejected, got %+v", d.Items)
+	}
+}
+
+func TestGate_StaticValueAndBindValue_Rejected(t *testing.T) {
+	layout := `{"kind":"text","id":"title","value":"static","bind":{"value":"__lit.text.title"}}`
+	d := GateLSMLBundle(bundleFrom(t, layout))
+	if !hasCode(d, GateMalformedNode) {
+		t.Fatalf("D-6: value + bind.value must be rejected, got %+v", d.Items)
+	}
+}
+
+func TestGate_OneSideAlone_Passes(t *testing.T) {
+	for _, layout := range []string{
+		`{"kind":"image","src":"https://cdn.example.com/hero.png"}`,
+		`{"kind":"image","bind":{"src":"__lit.image.hero"}}`,
+		`{"kind":"text","value":"static"}`,
+		`{"kind":"text","bind":{"value":"__lit.text.title"}}`,
+	} {
+		d := GateLSMLBundle(bundleFrom(t, layout, "cdn.example.com"))
+		if d.HasErrors() {
+			t.Fatalf("D-6: one side alone must pass (%s): %+v", layout, d.Items)
+		}
+	}
 }
