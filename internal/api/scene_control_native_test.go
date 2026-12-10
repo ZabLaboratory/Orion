@@ -19,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -124,34 +125,40 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	controlCtx, stopControl := context.WithCancel(ctx)
-	controlDone := make(chan error, 1)
-	go func() { controlDone <- controller.Run(controlCtx) }()
-	defer func() { stopControl(); <-controlDone }()
-	wait := func(check func(map[string]any) bool) {
+	startControl := func(control *SceneControl) func() {
+		runCtx, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_ = control.Run(runCtx)
+		}()
+		return func() { stop(); <-done }
+	}
+	stopControl := startControl(controller)
+	defer stopControl()
+	wait := func(condition string, check func(map[string]any) bool) {
 		t.Helper()
 		until := time.Now().Add(20 * time.Second)
 		for time.Now().Before(until) {
 			state, err := reception.Read(ctx, "orion/state")
-			if err == nil && check(state.(map[string]any)) {
+			if root, ok := state.(map[string]any); err == nil && ok && check(root) {
 				return
 			}
 			time.Sleep(40 * time.Millisecond)
 		}
-		t.Fatal("native scene-control condition timed out")
+		t.Fatalf("timed out waiting for %s", condition)
 	}
-	wait(func(state map[string]any) bool { return state["scene_control"] != nil })
-	selected := func(lane string) bool {
-		state, err := reception.Read(ctx, "orion/state")
-		if err != nil {
-			return false
-		}
-		root, _ := state.(map[string]any)
+	wait("scene control", func(state map[string]any) bool { return state["scene_control"] != nil })
+	active := func(root map[string]any, lane string) string {
 		control, _ := root["scene_control"].(map[string]any)
 		defaults, _ := control["defaults"].(map[string]any)
 		observed, _ := defaults["observed"].(map[string]any)
 		status, _ := observed[lane].(map[string]any)
-		return status["status"] == "active" && status["scene_id"] == id && status["scene_version"] == artifactSet
+		if status["status"] != "active" || status["scene_id"] != id || status["scene_version"] != artifactSet {
+			return ""
+		}
+		activation, _ := status["activation_id"].(string)
+		return activation
 	}
 	publishPhase := func(phase string) {
 		raw, _ := json.Marshal(map[string]any{"type": "control-proof", "phase": phase})
@@ -166,7 +173,7 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 	if err = reception.WriteLeaf(ctx, "orion/state", "/scene_control/defaults/desired/program", selection); err != nil {
 		t.Fatal(err)
 	}
-	wait(func(map[string]any) bool { return selected("program") })
+	wait("active program", func(state map[string]any) bool { return active(state, "program") != "" })
 	if !deps.Host.Serving(bluehost.SlotOnAir, id, digest) {
 		t.Fatal("Program identity not admitted")
 	}
@@ -174,7 +181,7 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 	if err = reception.WriteLeaf(ctx, "orion/state", "/scene_control/defaults/desired/preview", selection); err != nil {
 		t.Fatal(err)
 	}
-	wait(func(map[string]any) bool { return selected("preview") })
+	wait("active preview", func(state map[string]any) bool { return active(state, "preview") != "" })
 	publishPhase("preview-active")
 	// Discover every authored command through the same contracts an operator
 	// consumes. No command name or business-output oracle selects the coverage.
@@ -295,9 +302,60 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 		t.Fatalf("failed source selection displaced active Blue: %s", response.Body.String())
 	}
 	publishPhase("rollback")
+	// A new socket alone cannot prove recovery. Identify the private receiver
+	// and compare both active selections and their rendered documents across its exit.
+	readPID := func() int {
+		client := &http.Client{Timeout: time.Second}
+		res, err := client.Get(os.Getenv("ORION_TEST_LOCAL_HTTP") + "/health")
+		if err != nil {
+			return 0
+		}
+		defer res.Body.Close()
+		var health struct{ NativePID int }
+		if res.StatusCode != http.StatusOK || json.NewDecoder(res.Body).Decode(&health) != nil {
+			return 0
+		}
+		return health.NativePID
+	}
+	oldPID := readPID()
+	if oldPID <= 0 {
+		t.Fatal("private Solar receiver PID unavailable before crash")
+	}
+	state, err := reception.Read(ctx, "orion/state")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootState, _ := state.(map[string]any)
+	lanes := []string{"program", "preview"}
+	activations := map[string]string{}
+	documents := map[string]any{}
+	for _, lane := range lanes {
+		activations[lane] = active(rootState, lane)
+		documents[lane], err = reception.Read(ctx, "solar/"+lane)
+		document, _ := documents[lane].(map[string]any)
+		if err != nil || activations[lane] == "" || document["scene_id"] != id ||
+			document["scene_version"] != sourceVersion || document["x-orion-artifact-set"] != artifactSet {
+			t.Fatalf("invalid %s before receiver crash: %v", lane, err)
+		}
+	}
 	// The crash observer kills only the owned Rust child after this marker.
 	publishPhase("ready-for-crash")
-	time.Sleep(3 * time.Second)
+	wait("replacement receiver and both active lane documents", func(state map[string]any) bool {
+		pid := readPID()
+		if pid <= 0 || pid == oldPID {
+			return false
+		}
+		for _, lane := range lanes {
+			if active(state, lane) != activations[lane] {
+				return false
+			}
+			document, err := reception.Read(ctx, "solar/"+lane)
+			if err != nil || !reflect.DeepEqual(document, documents[lane]) {
+				return false
+			}
+		}
+		return true
+	})
 	if err = producer.Check(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +363,6 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 	// Fresh controller + fresh Blue host reconstruct from the durable desired
 	// config and reopened immutable catalog, after the native control is removed.
 	stopControl()
-	<-controlDone
 	deps.Bridges.StopAll()
 	if err := deps.Host.Release(bluehost.SlotOnAir, "restart"); err != nil {
 		t.Fatal(err)
@@ -326,11 +383,11 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	controlCtx, stopControl = context.WithCancel(ctx)
-	defer stopControl()
-	controlDone = make(chan error, 1)
-	go func() { controlDone <- controller.Run(controlCtx) }()
-	wait(func(map[string]any) bool { return selected("program") && selected("preview") })
+	stopRestored := startControl(controller)
+	defer stopRestored()
+	wait("selection on fresh Orion hosts", func(state map[string]any) bool {
+		return active(state, "program") != "" && active(state, "preview") != ""
+	})
 	if !deps.Host.Serving(bluehost.SlotOnAir, id, digest) || !deps.Host.Serving(bluehost.SlotPreview, id, digest) {
 		t.Fatal("fresh hosts not restored from owned cache")
 	}
