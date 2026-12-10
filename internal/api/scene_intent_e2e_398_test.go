@@ -52,7 +52,7 @@ func (r *e2e398Registry) SetActive(sceneID string) {
 	r.active = append(r.active, sceneID)
 }
 
-func (r *e2e398Registry) EmitRoster(entries []runtime.RosterEntry) {
+func (r *e2e398Registry) EmitRoster(_ []runtime.RosterEntry) {
 	r.rosters++
 }
 

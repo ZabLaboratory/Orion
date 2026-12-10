@@ -7,7 +7,7 @@ import (
 	"syscall"
 )
 
-func configureShutdownProcess(cmd *exec.Cmd) {}
+func configureShutdownProcess(_ *exec.Cmd) {}
 
 func signalShutdown(cmd *exec.Cmd) error {
 	return cmd.Process.Signal(syscall.SIGTERM)
