@@ -1,9 +1,9 @@
 # Orion
 
 > **Statut — dernière vérification : 2026-12-08.**
-> **Version : 2.0.3** (état documenté ; les derniers commits visibles
-> mentionnent v2.0.2 — **dérive de version connue**, à aligner sur le fichier
-> `VERSION` avant toute release).
+> **Version : 2.0.3** (fichier `VERSION`, tag `v2.0.3` et section
+> `CHANGELOG.md` alignés ; vérifié par `scripts/check-version.sh` et
+> `version_test.go`).
 > **État : actif, mais fragile en production.** Dernier commit 2026-10-19
 > (merge #469). **21 issues ouvertes**, dont **2 incidents de production
 > ouverts depuis le 2026-08-17** — lire « Incidents ouverts » avant tout
@@ -99,7 +99,7 @@ projette ses deltas sur l'antenne, et Solar ne filtre pas sur le champ
 
 | Élément | Valeur vérifiée 2026-12-08 |
 |---|---|
-| Orion | **2.0.3** documentée, commits en 2.0.1/2.0.2 — dérive à aligner |
+| Orion | **2.0.3** (`VERSION`, tag `v2.0.3`, `CHANGELOG.md`) |
 | Go | 1.26.2 |
 | Blue runtime | v4.4.0 (manifest épinglé, #468) |
 | lumencast-go | v0.3.2, avec `replace` vers `./third_party/lumencast-go` (**fork vendu dans le repo**) |

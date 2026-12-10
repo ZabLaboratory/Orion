@@ -9,6 +9,18 @@ Every release section is written *before* the tag is pushed — the
 it as the GitHub Release body. If a section is missing, the release
 publishes with empty notes.
 
+## [2.0.3] - 2026-10-19
+
+### Fixed
+
+- Bind the Orion release binary to the Blue v4.4.0 runtime manifest at a
+  pinned tag revision (#468, `7b30062e`). `VERSION` is 2.0.3 and the tag
+  `v2.0.3` points at this commit.
+- Note: this section was missing when `v2.0.3` was tagged, so the GitHub
+  Release published with empty notes (`release.yml` warns in that case).
+  The section is added here so the next release ships real notes; the
+  published `v2.0.3` notes can only be filled in by hand.
+
 ## [2.0.2] - 2026-10-19
 
 ### Fixed

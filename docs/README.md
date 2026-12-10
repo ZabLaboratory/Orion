@@ -1,9 +1,9 @@
 # Orion — index de la documentation
 
 > **Statut — dernière vérification : 2026-12-08.**
-> **Version : 2.0.3** (fichier `VERSION` vérifié ; les derniers commits visibles
-> mentionnent v2.0.1/v2.0.2 — **dérive de version connue**, à aligner avant toute
-> release).
+> **Version : 2.0.3** (fichier `VERSION`, tag `v2.0.3` et section
+> `CHANGELOG.md` alignés ; vérifié par `scripts/check-version.sh` et
+> `version_test.go`).
 > **État : actif, mais fragile en production.** Dernier commit 2026-10-19
 > (merge #469). **21 issues ouvertes**, dont **2 incidents de production ouverts
 > depuis le 2026-08-17** — lire « Incidents ouverts » dans le
