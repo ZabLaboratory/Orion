@@ -11,8 +11,8 @@ import (
 	"github.com/ZabLaboratory/Orion/internal/bluehost"
 	"github.com/ZabLaboratory/Orion/internal/bluewire"
 	"github.com/ZabLaboratory/Orion/internal/effects"
+	"github.com/ZabLaboratory/Orion/internal/lsdp"
 	"github.com/ZabLaboratory/Orion/internal/lsdpreception"
-	"github.com/ZabLaboratory/Orion/internal/runtime"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -89,10 +89,10 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 		}
 		return hub.Lane("preview")
 	}
-	deps.MirrorFor = func(id, version string, slot bluehost.Slot, source []byte) runtime.SceneMirror {
-		return laneFor(slot).MirrorForLSML(id, version, source)
-	}
-	deps.Activate = func(id, _ string, slot bluehost.Slot) { laneFor(slot).SetActive(id) }
+	wires := lsdp.IntentWires{Antenne: hub.Lane("program"), Preview: hub.Lane("preview"), Generation: hub}
+	deps.MirrorFor = lsdp.SceneIntentMirrorFor(wires)
+	deps.Activate = lsdp.SceneIntentActivate(wires)
+	deps.EmitRoster = lsdp.SceneIntentEmitRoster(wires)
 	deps.RecoverNative = hub.RecoverNative
 	deps.BeginLaneTransition = func(slot bluehost.Slot) func(bool) { return laneFor(slot).BeginTransition() }
 	deps.PresentScene = NativeScenePresenter(reception, func(slot bluehost.Slot, id, version string, raw []byte) (map[string]any, error) {
@@ -206,6 +206,7 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 			declaredCalls++
 		}
 	}
+	var repeatCommand func() *httptest.ResponseRecorder
 	var matchPayload any
 	for _, lane := range []string{"program", "preview"} {
 		selector := ""
@@ -254,16 +255,23 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 			}
 			body, _ := json.Marshal(map[string]any{"payload": payload})
 			path := "/api/v1/operator/call/" + url.PathEscape(command.BlueprintKey) + "/" + url.PathEscape(command.EntrypointID) + selector
-			request := httptest.NewRequest("POST", path, bytes.NewReader(body))
-			request.Header = headers.Clone()
-			request.SetPathValue("blueprint_id", command.BlueprintKey)
-			request.SetPathValue("entrypoint_id", command.EntrypointID)
-			response := httptest.NewRecorder()
-			postOperatorCall(public)(response, request)
-			if response.Code != 202 {
-				t.Fatalf("operator %s/%s: %d %s", lane, command.EntrypointID, response.Code, response.Body.String())
+			dispatch := func() *httptest.ResponseRecorder {
+				request := httptest.NewRequest("POST", path, bytes.NewReader(body))
+				request.Header = headers.Clone()
+				request.SetPathValue("blueprint_id", command.BlueprintKey)
+				request.SetPathValue("entrypoint_id", command.EntrypointID)
+				response := httptest.NewRecorder()
+				postOperatorCall(public)(response, request)
+				if response.Code != 202 {
+					t.Fatalf("operator %s/%s: %d %s", lane, command.EntrypointID, response.Code, response.Body.String())
+				}
+				requireDispatchReceipt(t, response, "fired")
+				return response
 			}
-			requireDispatchReceipt(t, response, "fired")
+			response := dispatch()
+			if lane == "preview" && index == 0 {
+				repeatCommand = dispatch
+			}
 			state, readErr := reception.Read(ctx, "solar/"+lane)
 			if readErr != nil {
 				t.Fatal(readErr)
@@ -349,6 +357,20 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 			t.Fatalf("invalid %s before receiver crash: %v", lane, err)
 		}
 	}
+	genKey := lsdpreception.GenerationKey(id, artifactSet)
+	readGeneration := func() map[string]any {
+		registry, err := reception.Read(ctx, "solar/generations")
+		if err != nil {
+			t.Fatal(err)
+		}
+		generations, _ := registry.(map[string]any)
+		gen, _ := generations[genKey].(map[string]any)
+		return gen
+	}
+	generation := readGeneration()
+	if generation["scene_id"] != id || generation["x-orion-artifact-set"] != artifactSet {
+		t.Fatal("live generation absent before crash")
+	}
 	// The crash observer kills only the owned Rust child after this marker.
 	publishPhase("ready-for-crash")
 	wait("replacement receiver and both active lane documents", func(state map[string]any) bool {
@@ -367,10 +389,31 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 		}
 		return true
 	})
+	if !reflect.DeepEqual(generation, readGeneration()) {
+		t.Fatal("live generation changed across receiver crash")
+	}
 	if err = producer.Check(ctx); err != nil {
 		t.Fatal(err)
 	}
 	publishPhase("after-crash")
+	// Exercise both normal writers after recovery. A slot assignment is an
+	// absolute native delta on Preview and on the current generation it owns.
+	repeatCommand()
+	hub.Lane("preview").EmitSlotAssignment("recovery-check", "camera-after-crash")
+	if err := producer.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	preview, err := reception.Read(ctx, "solar/preview")
+	if err != nil {
+		t.Fatal(err)
+	}
+	previewDoc, _ := preview.(map[string]any)
+	for _, doc := range []map[string]any{previewDoc, readGeneration()} {
+		defaults, _ := doc["defaults"].(map[string]any)
+		if defaults["__cam.slots.recovery-check"] != "camera-after-crash" {
+			t.Fatal("post-recovery delta missing on Preview or its live generation")
+		}
+	}
 	// Fresh controller + fresh Blue host reconstruct from the durable desired
 	// config and reopened immutable catalog, after the native control is removed.
 	stopControl()
