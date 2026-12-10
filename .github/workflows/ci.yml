@@ -12,8 +12,8 @@ concurrency:
   cancel-in-progress: true
 
 # ---------------------------------------------------------------------------
-# Self-hosted runners on vps-ovh (org GitHub Actions billing frozen).
-# `zab-orion` selects the repo-scoped fast rediscovery path for this public repo.
+# Go jobs require the private Blue module and run on the restricted Orion
+# pool. The source-only scan runs on a GitHub-hosted runner.
 # No Docker daemon in the runner:
 #   - the `e2e` job uses PostgreSQL natively (no `services: postgres`
 #     container is possible without a Docker socket). It is idempotent +
@@ -568,14 +568,13 @@ jobs:
 
   secret-scan:
     name: secret-scan
-    runs-on: [self-hosted, vps-ovh, zab-orion]
+    runs-on: ubuntu-latest
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       - name: Install trufflehog
-        # Native binary — the docker action exits 125 on the no-Docker runner.
         run: |
           curl -sSfL https://raw.githubusercontent.com/trufflesecurity/trufflehog/main/scripts/install.sh \
             | sh -s -- -b "$RUNNER_TEMP/bin" v3.90.10
