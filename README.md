@@ -159,5 +159,6 @@ diagnostic 4017. Campagne locale du 2026-10-05 : 1812 tests Go
 - [docs/runbooks/](docs/runbooks/) — runbooks, dont les deux incidents.
 - [docs/adr/ADR-INDEX.md](docs/adr/ADR-INDEX.md) — index ADR (16 ADR).
 - [docs/WORK-ITEMS.md](docs/WORK-ITEMS.md) — problèmes, gravités, actions vers 20/20.
+- [docs/RESTE-A-FAIRE.md](docs/RESTE-A-FAIRE.md) — reste à faire : décisions à prendre (CI, bascule capsule 2027-01-08), travail restant, faits (#399, #398, runners).
 - Repo : `docs/development/maturity.md`, `docs/development/source-render-boundary.md`,
   `docs/development/scene-control.md`, `docs/runbooks/native-recovery.md`.
