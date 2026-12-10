@@ -288,7 +288,7 @@ func TestRealNativeSceneControlVisual(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &failure); err != nil {
 		t.Fatal(err)
 	}
-	if response.Code != http.StatusServiceUnavailable || failure.Reason != "SOLAR_PREPARATION_FAILED" || !strings.Contains(failure.Message, "SOLAR_PRESENTATION_REJECTED") {
+	if response.Code != http.StatusServiceUnavailable || failure.Reason != "SOLAR_PRESENTATION_FAILED" || !strings.Contains(failure.Message, "SOLAR_PREPARATION_FAILED: SOLAR_PRESENTATION_REJECTED: SOURCE_REQUEST_FAILED") {
 		t.Fatalf("expected rejection of unpublished LSML during Solar prepare: %d %s", response.Code, response.Body.String())
 	}
 	if bridge == nil || deps.Host.Digest(bluehost.SlotOnAir) != oldDigest || deps.Bridges.Current(bluehost.SlotOnAir) != bridge {
