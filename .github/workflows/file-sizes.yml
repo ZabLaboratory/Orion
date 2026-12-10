@@ -7,7 +7,13 @@ permissions:
   contents: read
 jobs:
   file-sizes:
-    runs-on: [self-hosted, vps-ovh]
+    # GitHub-hosted, not the VPS pool: Orion is a public repo and the org
+    # runner group "Default" has allows_public_repositories=false, so a job
+    # on [self-hosted, vps-ovh] is never routed to any runner and queues
+    # forever (runs #81-84 queued since 2026-12-10 11:32Z, runners
+    # online/idle). This check is pure Python stdlib and needs nothing
+    # from the VPS; Solar runs the identical check on ubuntu-latest.
+    runs-on: ubuntu-latest
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     timeout-minutes: 5
     steps:
