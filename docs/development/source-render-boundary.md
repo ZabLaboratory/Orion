@@ -20,11 +20,14 @@ uses the LSML address; a real Canvas reference can have all three digests distin
 ## Solar source path
 
 Solar resolves a scene identifier through ZabCanvas, downloads the exact
-published LSMLZ (or LSML and its verified assets), then gives it to Vision.
+published LSMLZ (or LSML and its verified assets), then gives it to Retina
+— the PC/desktop carrier of Vision, the umbrella name for LSML rendering
+(decision 2026-12-11; Iris is Vision's Android mobile carrier, in
+`lumencast-vision`, outside this Solar path).
 Orion does not compile that LSML during scene intent. With no explicit render
 capsule in the signed envelope, the host render-bundle slot remains empty and
 the legacy render-bundle read returns no artifact. This is the normal path for
-Solar's Vision renderer.
+Solar's Retina renderer.
 
 `prepareCurrentRender` only validates defaults from an explicitly attached,
 signed compatibility capsule. It does not invoke `StaticBundleCompiler` or
@@ -33,7 +36,7 @@ separate validation and editable-preview integrations; it is not called by
 scene switching.
 
 Orion continues to verify and prepare Blue programs through its existing Blue
-host lifecycle. Vision renders LSML and camera textures; it does not load or
+host lifecycle. Retina renders LSML and camera textures; it does not load or
 execute Blue. ZabCanvas's validated Blue declaration manifest remains paired
 with the pinned scene source for Solar's declaration and future local-cache
 handling.

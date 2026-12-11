@@ -19,7 +19,18 @@ Orion est le **runtime local d'exécution des shows** de la plateforme
 ZabLaboratory. Il admet les capsules signées ZabCanvas, exécute leurs
 programmes Blue validés, expose les contrats opérateur et publie les
 mutations LSML au récepteur LSDP natif partagé. Solar rend ces documents
-avec Vision. Un changement de scène ne compile aucun bundle Solar.
+avec Retina, porteur PC/desktop de Vision.
+
+> **Nommage (décision 2026-12-11) :** **Vision** est le chapeau maître du
+> rendu LSML. Le porteur PC/desktop du chemin décrit ici — présenté
+> jusqu'ici simplement comme « Vision », hébergé par Solar — s'appelle
+> **Retina**. **Iris** est le porteur mobile Android de Vision (dans
+> [Lumencast/lumencast-vision](https://github.com/Lumencast/lumencast-vision),
+> base pour construire d'autres apps) ; il n'est pas dans le chemin
+> Orion → Solar décrit ici. Les identifiants techniques existants
+> (`presentation=vision`, noms de scripts et de fichiers) sont inchangés.
+
+Un changement de scène ne compile aucun bundle Solar.
 
 Program et Preview ont chacun leur instance Blue et leur ressource native.
 Les stream-rules ont leurs propres instances et survivent au changement de
@@ -33,7 +44,7 @@ dans les projections.
 ## Ce que ce n'est pas
 
 - **Pas un moteur de rendu.** Orion ne rend rien à l'écran : Solar rend
-  avec Vision, Pulsar compose et diffuse. Orion orchestre.
+  avec Retina (Vision PC), Pulsar compose et diffuse. Orion orchestre.
 - **Pas un service de diffusion.** Il ne touche ni à l'encodage ni au RTMP.
 - **Pas l'ancien Orion « stream + WHIP / MediaMTX ».** Le modèle d'avant
   juin 2026 (`/orion/api/v1/streams`, `start`/`stop`, `mediamtx_path`,
@@ -47,7 +58,7 @@ dans les projections.
 ```text
 ZabCanvas (authoring, capsules signées)
   → Orion (Go, loopback 4007) : exécute Blue, publie LSML via LSDP natif
-      ├─ Solar (rendu de scènes versionnées) → Vision rend (Rust GPU)
+      ├─ Solar (rendu de scènes versionnées) → Retina rend (Vision PC, Rust GPU)
       └─ Pulsar (OBS headless, Windows) : composition / encodage / RTMP
   → Prism (station Electron) : pilote Orion via ZabGate
 ```
@@ -139,7 +150,7 @@ diagnostic 4017. Campagne locale du 2026-10-05 : 1812 tests Go
 | Exécution Blue | `internal/bluehost`, `internal/bluewire` | Step initial avant ticks ; calls/awaits typés, événements bornés |
 | Publication et reprise native | `internal/lsdpreception` | Identité de transaction conservée, queue bornée, refus des résultats ambigus |
 | Règles et processus locaux | `internal/streamcontrol` | Intention atomique durable, PID possédé, réconciliation et OFF |
-| Affichage et médias | Solar, Vision, Pulsar | Révision source exacte, textures caméra, composition CEF |
+| Affichage et médias | Solar, Retina (Vision PC), Pulsar | Révision source exacte, textures caméra, composition CEF |
 
 ## Limites honnêtes
 

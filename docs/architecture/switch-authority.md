@@ -22,7 +22,7 @@ commande.**
 | **Décideur** | **Orion** | Admet la capsule signée, exécute Blue, publie le desired Program/Preview (`orion.scene-control.v1`, `take-on-air` / `prepare-preview` via `scene-intent`). | Ne touche ni à l'encodage ni au RTMP ; ne commit pas de frame. |
 | **Exécutant** | **Pulsar** | Exécute le Take à la frontière de frame (`pulsar.scene-switch.v1` : Prepare → Take → Abort). Seul auteur de `TakeCommitted` et du `role_map`. | Ne décide pas quelle scène passe à l'antenne, ni quand. |
 | **Transmetteur** | **Prism** | Transmet l'intention de l'opérateur à Orion (`scene-intent` via ZabGate). Affiche l'état (Program/PVW, `TakeCommitted`). | Ne commande jamais un Take Pulsar directement ; ne court-circuite jamais Orion. |
-| **Préparateur** | **Solar / Vision** | Prépare le rendu de la scène (frame cachée, acquittement). | Ne décide pas, ne commit pas. |
+| **Préparateur** | **Solar / Retina** (Vision PC) | Prépare le rendu de la scène (frame cachée, acquittement). | Ne décide pas, ne commit pas. |
 
 ## Chaîne d'un switch, dans l'ordre
 
@@ -74,4 +74,4 @@ commande.**
 - Le mode de boot réel de la production (`dual`/`lsdp` vs `bespoke`) —
   fait à établir pour requalifier #398 (voir `../WORK-ITEMS.md` ORI-P0-2).
 - La convergence LSDP/1 vs LSDP-TCP/2.0 — hors périmètre de ce groupe.
-- Solar vs Vision (qui rend quoi) — hors périmètre de ce groupe.
+- Solar vs Retina (qui rend quoi, côté PC) — hors périmètre de ce groupe.

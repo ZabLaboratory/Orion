@@ -9,7 +9,10 @@
 Orion est un runtime Go local lancé par l'hôte applicatif. Il admet les
 capsules ZabCanvas signées, prépare les programmes Blue validés et publie
 leurs sorties au récepteur LSDP natif partagé. Solar rend le LSML avec
-Vision. Aucun bundle Solar n'est compilé au switch. Program, Preview,
+Retina, porteur PC/desktop de Vision (chapeau maître du rendu LSML,
+décision 2026-12-11 ; Iris est son porteur mobile Android, dans
+`lumencast-vision`, hors du chemin Orion → Solar). Aucun bundle Solar
+n'est compilé au switch. Program, Preview,
 générations et sessions de test ont leurs identités et ressources natives
 distinctes.
 
@@ -18,7 +21,7 @@ distinctes.
 ```text
 ZabCanvas (capsules signées)
   → Orion : admission → Blue → publication LSDP natif
-      ├─ Solar (rendu LSML, Vision) — solar/program, solar/preview
+      ├─ Solar (rendu LSML, Retina / Vision PC) — solar/program, solar/preview
       └─ Pulsar (composition / encodage / RTMP) — via Prism / hôte
   → Prism : pilote Orion via ZabGate (scene-intent, operator/call|resolve)
 ```
