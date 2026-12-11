@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/ZabLaboratory/Orion/internal/attestation"
+	"github.com/ZabLaboratory/Orion/internal/continuum"
 	"github.com/ZabLaboratory/Orion/internal/lsdpreception"
 	"github.com/ZabLaboratory/Orion/internal/lsdpv2"
 	native "github.com/ZabLaboratory/Orion/third_party/lsdpnative"
@@ -64,12 +65,24 @@ type SceneControl struct {
 	// server (Orion decides, the server holds the state). Nil or
 	// disabled = no publication; the local decision is unaffected.
 	decisionSink *lsdpv2.Sink
+	// continuumEmitter journals each decision as a Continuum intent
+	// before execution is requested (trinité Pulsar: Orion decides,
+	// Continuum journals/replays, the engine states execution). Nil
+	// or disabled = no journaling; the local decision is unaffected.
+	continuumEmitter *continuum.Emitter
 }
 
 // SetDecisionSink installs the LSDP/2.0 decision sink. Call once at
 // boot, before Run. A nil or disabled sink publishes nothing.
 func (c *SceneControl) SetDecisionSink(sink *lsdpv2.Sink) {
 	c.decisionSink = sink
+}
+
+// SetContinuumEmitter installs the Continuum decision emitter. Call
+// once at boot, before Run. A nil or disabled emitter journals
+// nothing and changes no behaviour.
+func (c *SceneControl) SetContinuumEmitter(emitter *continuum.Emitter) {
+	c.continuumEmitter = emitter
 }
 
 func OpenSceneControl(deps SceneIntentDeps, reception *lsdpreception.Reception, path string, headers http.Header) (*SceneControl, error) {
@@ -367,13 +380,43 @@ func (c *SceneControl) selectScene(ctx context.Context, lane string, selection S
 	}
 	req.IntentID = id
 	req.IdempotencyKey = id
+	// Continuum intent: the decision is journaled BEFORE execution
+	// is requested, so the journal's causal order is intent < engine
+	// take and the writer can correlate the two. Best-effort with a
+	// short deadline (internal/continuum): a down writer is logged
+	// and the decision stands, exactly like the LSDP/2.0 sink below.
+	decision := continuum.Decision{
+		Lane: lane, SceneID: selection.SceneID, Version: selection.Version,
+		StreamID: selection.StreamID, ActivationID: id, DecidedAt: time.Now(),
+	}
+	journaled := false
+	if c.continuumEmitter.Enabled() {
+		// Background context: a superseded (cancelled) decision must
+		// still be journaled, then aborted below — the journal is the
+		// causal record, including of decisions that never took
+		// effect. The emitter's own deadline bounds the wait.
+		if _, err := c.continuumEmitter.Intent(context.Background(), decision); err != nil {
+			c.log("continuum intent emit failed", err)
+		} else {
+			journaled = true
+		}
+	}
+	abortJournaled := func(reason string) {
+		if journaled {
+			if _, err := c.continuumEmitter.Abort(context.Background(), decision, reason); err != nil {
+				c.log("continuum abort emit failed", err)
+			}
+		}
+	}
 	raw, err := json.Marshal(req)
 	if err != nil {
+		abortJournaled("SCENE_CATALOG_INVALID")
 		observe("failed", "SCENE_CATALOG_INVALID")
 		return
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://127.0.0.1/api/v1/host/scene-intent", bytes.NewReader(raw))
 	if err != nil {
+		abortJournaled("SCENE_CONTROL_REQUEST_FAILED")
 		observe("failed", "SCENE_CONTROL_REQUEST_FAILED")
 		return
 	}
@@ -382,6 +425,7 @@ func (c *SceneControl) selectScene(ctx context.Context, lane string, selection S
 	postSceneIntent(c.deps)(response, request)
 	var result sceneIntentResponse
 	if json.Unmarshal(response.body.Bytes(), &result) != nil {
+		abortJournaled("SCENE_CONTROL_RESPONSE_INVALID")
 		observe("failed", "SCENE_CONTROL_RESPONSE_INVALID")
 		return
 	}
@@ -390,6 +434,7 @@ func (c *SceneControl) selectScene(ctx context.Context, lane string, selection S
 		if ctx.Err() != nil {
 			status = "superseded"
 		}
+		abortJournaled(status + ":" + result.Reason)
 		observe(status, result.Reason)
 		return
 	}
