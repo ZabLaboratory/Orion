@@ -7,6 +7,7 @@ import (
 	"github.com/ZabLaboratory/Orion/internal/api"
 	"github.com/ZabLaboratory/Orion/internal/auth"
 	"github.com/ZabLaboratory/Orion/internal/config"
+	"github.com/ZabLaboratory/Orion/internal/continuum"
 	"github.com/ZabLaboratory/Orion/internal/lsdpreception"
 	"github.com/ZabLaboratory/Orion/internal/lsdpv2"
 	"net/http"
@@ -59,5 +60,9 @@ func wireSceneControl(cfg config.Config, deps *api.SceneIntentDeps, reception *l
 	// when ORION_LSDP2_ADDRESS is empty; the local decision path is
 	// unaffected either way.
 	control.SetDecisionSink(lsdpv2.New(cfg.LSDP2Address, ""))
+	// Continuum decision emitter (trinité Pulsar): Orion decides,
+	// Continuum journals/replays. Disabled when ORION_CONTINUUM_SOCKET
+	// is empty; the local decision path is unaffected either way.
+	control.SetContinuumEmitter(continuum.New(cfg.ContinuumSocket, cfg.ContinuumToken))
 	return control, nil
 }

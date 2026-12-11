@@ -80,7 +80,13 @@ type Config struct {
 	NativeLSDPResource string
 	// LSDP2Address is the LSDP/2.0 server (Rust lsdpd) receiving Orion
 	// scene decisions. Empty = decision sink disabled.
-	LSDP2Address     string
+	LSDP2Address string
+	// ContinuumSocket is the continuum_writer Unix socket receiving
+	// Orion decisions as Continuum intents (trinité Pulsar). Empty =
+	// emitter disabled, default behaviour unchanged.
+	ContinuumSocket string
+	// ContinuumToken is the optional shared writer token.
+	ContinuumToken   string
 	StreamIntentPath string
 	SceneControlPath string
 	SceneCachePath   string
@@ -290,6 +296,8 @@ func Load() (Config, error) {
 		// Empty disables the LSDP/2.0 decision sink; the local decision
 		// path is unaffected. ORION_LSDP2_ADDRESS, host:port.
 		LSDP2Address:          strings.TrimSpace(os.Getenv("ORION_LSDP2_ADDRESS")),
+		ContinuumSocket:       strings.TrimSpace(os.Getenv("ORION_CONTINUUM_SOCKET")),
+		ContinuumToken:        os.Getenv("ORION_CONTINUUM_TOKEN"),
 		StreamIntentPath:      strings.TrimSpace(os.Getenv("ORION_STREAM_INTENT_PATH")),
 		SceneControlPath:      strings.TrimSpace(os.Getenv("ORION_SCENE_CONTROL_PATH")),
 		SceneCachePath:        strings.TrimSpace(os.Getenv("ORION_SCENE_CACHE_PATH")),
