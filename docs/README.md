@@ -12,13 +12,15 @@
 
 Orion est le **runtime local d'exécution des shows** (Go) : il admet les
 capsules signées ZabCanvas, exécute leurs programmes Blue validés et publie
-les mutations LSML au récepteur LSDP natif. Solar rend avec Vision, Pulsar
+les mutations LSML au récepteur LSDP natif. Solar rend avec Retina
+(porteur PC/desktop de Vision, chapeau du rendu LSML ; Iris en est le
+porteur mobile Android, hors de ce chemin), Pulsar
 compose et diffuse, Prism pilote via ZabGate.
 
 ```mermaid
 flowchart LR
     Canvas["ZabCanvas<br/>capsules signées"] --> Orion["Orion (ce repo)<br/>admission + Blue + LSDP natif"]
-    Orion --> Solar["Solar → Vision<br/>rendu LSML"]
+    Orion --> Solar["Solar → Retina (Vision PC)<br/>rendu LSML"]
     Orion --> Pulsar["Pulsar<br/>composition / RTMP"]
     Prism["Prism<br/>cockpit opérateur"] -->|"scene-intent<br/>via ZabGate"| Orion
 ```
@@ -29,7 +31,7 @@ flowchart LR
   [Autorité de switch](architecture/switch-authority.md)), l'admission des
   scènes, l'exécution Blue, la publication LSDP native. Stateless depuis
   #15 / #331.
-- **Ce n'est pas :** un moteur de rendu (Solar/Vision), un service de
+- **Ce n'est pas :** un moteur de rendu (Solar/Retina), un service de
   diffusion (Pulsar), l'ancien Orion « stream + WHIP / MediaMTX » (mort en
   juin 2026), un service déployable tel quel en production aujourd'hui
   (#399, #398 ouverts).
