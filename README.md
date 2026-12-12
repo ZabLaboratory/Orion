@@ -131,6 +131,17 @@ diagnostic 4017. Campagne locale du 2026-10-05 : 1812 tests Go
   Canvas). Voir `docs/contracts/README.md` et
   `docs/development/scene-control.md`.
 - `orion.lane-commit.v1` — commit de voie côté Orion.
+- Émetteur Continuum — **mergé sur `main` le 2026-12-11**
+  (`b642ba25e20c22cdf5b41c26ab6daace130c5b89`). Frontière : **Orion
+  décide, Continuum journalise et rejoue.** L'`intent` est journalisé
+  avant l'exécution (socket Unix vers `continuum_writer`), `abort` si
+  la décision échoue ou est superseded, replay qui re-décide et
+  reproduit la scène finale ; ack writer p50 0,072 ms (preuve VM
+  2026-12-11). Surface couverte : `SceneControl` seulement.
+  **Inerte sans `ORION_CONTINUUM_SOCKET`** (vide ou non définie =
+  émetteur désactivé, comportement inchangé) ; activation production
+  non faite, named pipe Windows restant. Voir
+  `docs/contracts/continuum-emitter.md`.
 - Admission : référence signée, digests distincts (`artifact_set_digest`,
   `scene_digest`, `scene_version` — ces valeurs peuvent différer), bail de
   commit par voie, barrière native.
@@ -150,6 +161,7 @@ diagnostic 4017. Campagne locale du 2026-10-05 : 1812 tests Go
 | Exécution Blue | `internal/bluehost`, `internal/bluewire` | Step initial avant ticks ; calls/awaits typés, événements bornés |
 | Publication et reprise native | `internal/lsdpreception` | Identité de transaction conservée, queue bornée, refus des résultats ambigus |
 | Règles et processus locaux | `internal/streamcontrol` | Intention atomique durable, PID possédé, réconciliation et OFF |
+| Journalisation des décisions | `internal/continuum` | `intent`/`abort` vers `continuum_writer` ; inerte sans `ORION_CONTINUUM_SOCKET` |
 | Affichage et médias | Solar, Retina (Vision PC), Pulsar | Révision source exacte, textures caméra, composition CEF |
 
 ## Limites honnêtes
@@ -167,6 +179,7 @@ diagnostic 4017. Campagne locale du 2026-10-05 : 1812 tests Go
 
 - [docs/architecture/overview.md](docs/architecture/overview.md) — frontières, admission, Blue, LSDP natif.
 - [docs/contracts/README.md](docs/contracts/README.md) — contrats versionnés.
+- [docs/contracts/continuum-emitter.md](docs/contracts/continuum-emitter.md) — émetteur Continuum (mergé, inerte sans `ORION_CONTINUUM_SOCKET`).
 - [docs/runbooks/](docs/runbooks/) — runbooks, dont les deux incidents.
 - [docs/adr/ADR-INDEX.md](docs/adr/ADR-INDEX.md) — index ADR (16 ADR).
 - [docs/WORK-ITEMS.md](docs/WORK-ITEMS.md) — problèmes, gravités, actions vers 20/20.

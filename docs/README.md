@@ -53,6 +53,7 @@ flowchart LR
 | Document | Contenu |
 |---|---|
 | [contracts/README.md](contracts/README.md) | Index : `orion.scene-control.v1`, `orion.lane-commit.v1`, admission `scene-intent`, contrats voisins. |
+| [contracts/continuum-emitter.md](contracts/continuum-emitter.md) | Émetteur Continuum : Orion décide, Continuum journalise et rejoue ; mergé 2026-12-11, inerte sans `ORION_CONTINUUM_SOCKET`, activation production non faite. |
 | [contracts/phase3-wire-contract.md](contracts/phase3-wire-contract.md) | Contrat wire phase 3. |
 | [contracts/embedded-local-contracts.md](contracts/embedded-local-contracts.md) | Contrats embedded-local. |
 

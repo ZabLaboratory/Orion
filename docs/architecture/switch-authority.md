@@ -24,6 +24,12 @@ commande.**
 | **Transmetteur** | **Prism** | Transmet l'intention de l'opérateur à Orion (`scene-intent` via ZabGate). Affiche l'état (Program/PVW, `TakeCommitted`). | Ne commande jamais un Take Pulsar directement ; ne court-circuite jamais Orion. |
 | **Préparateur** | **Solar / Retina** (Vision PC) | Prépare le rendu de la scène (frame cachée, acquittement). | Ne décide pas, ne commit pas. |
 
+**Continuum (ajout 2026-12-12, émetteur mergé le 2026-12-11) :**
+Continuum ne commande rien non plus — il **journalise et rejoue** les
+décisions d'Orion (`intent` avant exécution, `abort` si superseded).
+Inerte sans `ORION_CONTINUUM_SOCKET` ; activation production non
+faite. Voir `../contracts/continuum-emitter.md`.
+
 ## Chaîne d'un switch, dans l'ordre
 
 1. Opérateur (Prism) → `scene-intent` à Orion : `prepare-preview` puis

@@ -48,6 +48,13 @@ Orion publie `preparing`, `active`, `failed` ou `superseded`, avec
 `active` suit l'acquittement Solar et le commit de l'instance Blue. Un
 document invalide est refusé et journalisé, sans interprétation partielle.
 
+Journalisation Continuum (mergée sur `main` le 2026-12-11, `b642ba25`) :
+chaque sélection `SceneControl` émet un `intent` vers `continuum_writer`
+**avant** l'exécution, puis un `abort` si elle échoue ou est superseded —
+Orion décide, Continuum journalise et rejoue. **Inerte sans
+`ORION_CONTINUUM_SOCKET`** (vide ou non définie = désactivé) ; activation
+production non faite. Contrat : `docs/contracts/continuum-emitter.md`.
+
 La coordination utilise `x-solar-transition` uniquement dans la ressource de
 scène en RAM : request_id, phase prepare/commit/finalize/abort et source candidate.
 Solar prépare un frame caché, conserve l'ancien pour compensation et écrit son

@@ -1,7 +1,11 @@
 # Orion → Continuum decision emitter
 
-Status: implemented on `Anaïs-Recherche-orion-continuum-emitter`,
-inert by default, no merge without explicit Go.
+Status: **merged to `main` on 2026-12-11**
+(`b642ba25e20c22cdf5b41c26ab6daace130c5b89`, clean rebase, Go tests
+green), **inert by default** — unset/empty `ORION_CONTINUUM_SOCKET`
+disables the emitter and leaves Orion behaviour unchanged.
+Production activation has **not** been done: no writer socket is
+configured in production yet.
 
 Frontier (trinité Pulsar, `docs/trinity/continuum-orion-contract.md`
 in the Pulsar repo, enforced by `continuum_writer`): **Orion
@@ -39,10 +43,14 @@ facts. Continuum never duplicates the decision; it records it.
 
 | Env | Meaning |
 |---|---|
-| `ORION_CONTINUUM_SOCKET` | `continuum_writer` Unix socket path. Empty = emitter disabled, behaviour unchanged. |
+| `ORION_CONTINUUM_SOCKET` | `continuum_writer` Unix socket path. Unset or empty = emitter disabled (inert), behaviour unchanged. Setting it is the production activation step, not yet done. |
 | `ORION_CONTINUUM_TOKEN` | Optional shared writer token (`CONTINUUM_WRITER_TOKEN` writer-side). Sent per event, never journaled. |
 
 ## Limits (honest)
+
+- **Production activation not done**: the emitter is merged but inert
+  until `ORION_CONTINUUM_SOCKET` points at a running
+  `continuum_writer`. Nothing is journaled in production today.
 
 - **Source identity**: writer correlation matches intent↔take on
   `source_id`/`output_id`. Orion emits the scene id; the Pulsar
@@ -76,7 +84,7 @@ second journal verified. Writer ack latency p50 0.072 ms /
 p95 0.213 ms over 100 events (fsync per append); emitter overhead
 48.6 µs/op (benchmark, fake writer).
 
-Reproduce: build Continuum from the Pulsar trinité branch, start
+Reproduce (proof setup, 2026-12-11): build Continuum from the Pulsar trinité branch, start
 `continuum_writer --journal J --socket S`, then
 
 ```bash

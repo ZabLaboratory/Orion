@@ -80,6 +80,14 @@ Orion publie `preparing`, `active`, `failed` ou `superseded`, avec
 `activation_id`, `scene_id`, `scene_version` et une raison en cas d'échec.
 `active` suit l'acquittement Solar et le commit de l'instance Blue.
 
+Journalisation des décisions : l'émetteur Continuum (`internal/continuum`,
+mergé sur `main` le 2026-12-11, `b642ba25`) envoie chaque décision
+`SceneControl` en `intent` à `continuum_writer` (socket Unix) avant
+exécution, `abort` si échec ou superseded. Frontière : Orion décide,
+Continuum journalise et rejoue. **Inerte sans `ORION_CONTINUUM_SOCKET`**
+(vide ou non définie = désactivé) ; activation production non faite,
+named pipe Windows restant. Voir `docs/contracts/continuum-emitter.md`.
+
 ## 6. Le défaut #398 — ce que l'architecture doit interdire
 
 `MirrorFor(sceneID string)` ne peut pas exprimer le flux : la signature

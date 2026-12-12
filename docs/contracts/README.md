@@ -1,6 +1,7 @@
 # Orion — contrats
 
-> vérification : 2026-12-08. Version documentée : 2.0.3.
+> vérification : 2026-12-08 ; émetteur Continuum ajouté le 2026-12-12
+> (mergé sur `main` le 2026-12-11). Version documentée : 2.0.3.
 
 ## `orion.scene-control.v1` — sélection déclarative des scènes
 
@@ -30,6 +31,19 @@ dans `orion/state`. Champs : `runtime_instance_id`,
 `prepare_command_id`, etc. Distinct du `Take` Pulsar
 (`pulsar.scene-switch.v1`) : le lane-commit est la décision/coordination
 côté Orion, le Take est l'exécution média côté Pulsar.
+
+## Émetteur Continuum — journal des décisions Orion
+
+- **Statut :** mergé sur `main` le 2026-12-11 (`b642ba25`), **inerte
+  sans `ORION_CONTINUUM_SOCKET`** (vide ou non définie = désactivé,
+  comportement inchangé) ; activation production non faite.
+- **Frontière :** Orion décide, Continuum journalise et rejoue.
+  Orion n'émet que `intent` / `abort` / `marker` (socket Unix vers
+  `continuum_writer`), jamais de fait d'exécution. `intent`
+  journalisé avant exécution, `abort` si échec ou superseded.
+- **Surface :** sélections `SceneControl` (program/preview)
+  seulement ; named pipe Windows restant.
+- **Référence :** `continuum-emitter.md`, `internal/continuum`.
 
 ## Admission — `scene-intent`
 

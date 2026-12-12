@@ -1,7 +1,9 @@
 # Orion — reste à faire
 
-> **Dernière mise à jour : 2026-12-10 19:36 CET.**
-> Tête main au moment de la rédaction : `fe1fee38` (vérifiée par API).
+> **Dernière mise à jour : 2026-12-12.**
+> Tête main au moment de la rédaction : `b47c6b4b` (vérifiée par API ;
+> merge docs Vision/Retina/Iris du 2026-12-12, après le merge Continuum
+> `b642ba25` du 2026-12-11).
 > Docs uniquement : ce fichier ne modifie aucun code.
 > Chaque entrée cite sa preuve ou son rapport de référence. Rien n'est inventé :
 > ce qui n'est pas établi est marqué « à confirmer ».
@@ -10,6 +12,7 @@
 > `FIX-TRAITABLE-2026-12-10.md`, `TOUT-TRAITER-2026-12-10.md`,
 > `TOUT-MERGES-2026-12-10.md`,
 > `fix-traitable/orion-runners-vps-ovh-2026-12-10.md`.
+> Émetteur Continuum : `~/workspace/pulsar-encoder/TRINITE-MAX-ORION-CONTINUUM-2026-12-11.md`.
 >
 > Note : le README et `docs/WORK-ITEMS.md` datent du 2026-12-08 et listent
 > encore #399 et #398 comme ouverts — leur mise à jour reste à confirmer.
@@ -54,6 +57,22 @@
   success` sur runner hébergé, 7/7 étapes vertes — premier `File sizes`
   Orion vert depuis le 2026-10-25. Zéro CI volontaire.
 - Référence : `fix-traitable/orion-runners-vps-ovh-2026-12-10.md` §1–4.
+
+### F4. Émetteur Continuum — mergé sur main, inerte sans env
+
+- Merge `b642ba25e20c22cdf5b41c26ab6daace130c5b89` le 2026-12-11
+  (rebase propre, tests Go verts). Frontière : **Orion décide,
+  Continuum journalise et rejoue.**
+- Émetteur socket Unix (`internal/continuum`) dans le chemin de
+  décision réel `SceneControl.selectScene` : `intent` journalisé
+  **avant** exécution, `abort` si échec ou superseded, replay qui
+  re-décide et reproduit la scène finale. Ack writer p50 0,072 ms
+  (preuve VM 2026-12-11, 3 intents seq 0-2, verify propre).
+- **Inerte sans `ORION_CONTINUUM_SOCKET`** (vide ou non définie =
+  désactivé, comportement inchangé). Surface `SceneControl`
+  seulement ; activation production non faite (voir R10).
+- Référence : `docs/contracts/continuum-emitter.md`,
+  `TRINITE-MAX-ORION-CONTINUUM-2026-12-11.md`.
 
 ## Décisions à prendre (Mathias)
 
@@ -144,6 +163,20 @@ Le 10 décembre, le contrôle d'autorisation sur le VPS a confirmé que le compt
 ### R9. Lecteurs de journaux du VPS
 
 Le 10 décembre, six clients `docker logs` de 127 à 128 jours écrivaient dans des pipes, avec un shell parent adopté par le PID 1. L'identification de leurs propriétaires reste ouverte.
+
+### R10. Continuum : activation production, Windows, surface
+
+- **Bloque : décision d'activation + PC Windows de Mathias.**
+- État : émetteur mergé (F4) mais **inerte** — activation production
+  non faite (`ORION_CONTINUUM_SOCKET` non configurée en production,
+  aucun `continuum_writer` branché).
+- Reste : named pipe Windows (socket Unix seulement aujourd'hui) +
+  test sur PC ; convention d'identité scene id ↔ nom de scène Pulsar
+  (ou `SourceRef` Concordia) pour la corrélation writer ; décider si
+  lane-commit / program-release / operator doivent aussi être
+  journalisés (surface actuelle : `SceneControl` seulement).
+- Référence : `docs/contracts/continuum-emitter.md` § Limits,
+  `TRINITE-MAX-ORION-CONTINUUM-2026-12-11.md` § Limites / Reste.
 
 ## Rien à faire
 
